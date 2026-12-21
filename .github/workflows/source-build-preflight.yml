@@ -2,6 +2,7 @@ name: Source build preflight
 on:
   push:
     branches: [source-build]
+    paths: [.github/workflows/source-build-preflight.yml]
 permissions: {}
 jobs:
   check-windows-phone-toolchain:
