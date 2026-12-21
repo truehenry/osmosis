@@ -7,7 +7,8 @@ upstream="$root/windowsphone8.1_revival"
 source_commit=8033560ac7c2f5060c3de13d52a5ccb7fcf8ad46
 webkit_commit=628d6ce1850e17225185a5807a9d0aa375bae2be
 if [[ ! -d "$upstream/.git" ]]; then
-    git clone --no-checkout https://github.com/mcap0/windowsphone8.1_revival.git "$upstream"
+    git init "$upstream"
+    git -C "$upstream" remote add origin https://github.com/mcap0/windowsphone8.1_revival.git
 fi
 git -C "$upstream" fetch origin "$source_commit"
 git -C "$upstream" checkout --detach "$source_commit"
@@ -29,7 +30,8 @@ for lib in dbghelp DbgHelp winmm WinMM; do llvm-lib /machine:arm "/out:$phone/$l
 "$engine/deps/fetch.sh"
 "$engine/deps/build.sh"
 if [[ ! -d "$engine/webkit/.git" ]]; then
-    git clone --filter=blob:none --no-checkout https://github.com/WebKit/WebKit.git "$engine/webkit"
+    git init "$engine/webkit"
+    git -C "$engine/webkit" remote add origin https://github.com/WebKit/WebKit.git
 fi
 git -C "$engine/webkit" fetch --depth=1 origin "$webkit_commit"
 if [[ -f "$root/webkit-patch.sha256" ]]; then

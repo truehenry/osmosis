@@ -1,0 +1,80 @@
+name: Build source engine and ANGLE
+on:
+  push:
+    branches: [source-build]
+    paths:
+      - '.github/workflows/source-build.yml'
+      - 'scripts/build-webkit-source.sh'
+      - 'scripts/build-angle-source.ps1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    env:
+      OSMOSIS_BUILD_ROOT: ${{ github.workspace }}/work
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+      ENGINE_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake ruby perl gperf git curl unzip python3 lld clang llvm
+          curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh
+          chmod +x /tmp/llvm.sh
+          sudo /tmp/llvm.sh 21 all
+          mkdir -p "$RUNNER_TEMP/llvm-bin"
+          for name in clang-cl lld-link llvm-lib llvm-dlltool llvm-rc llvm-mt; do
+            path="$(command -v "$name-21")"
+            ln -s "$path" "$RUNNER_TEMP/llvm-bin/$name"
+          done
+          echo "$RUNNER_TEMP/llvm-bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            work/windowsphone8.1_revival/engine/sysroot/msvc
+            work/windowsphone8.1_revival/engine/deps/src
+            work/windowsphone8.1_revival/engine/out
+            work/windowsphone8.1_revival/engine/webkit
+            work/webkit-patch.sha256
+          key: webkit-arm-source-v1-8033560-628d6ce
+      - name: Provision the ARM SDK and CRT
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$OSMOSIS_BUILD_ROOT"
+          if [[ ! -d "$OSMOSIS_BUILD_ROOT/windowsphone8.1_revival/.git" ]]; then
+            git init "$OSMOSIS_BUILD_ROOT/windowsphone8.1_revival"
+            git -C "$OSMOSIS_BUILD_ROOT/windowsphone8.1_revival" remote add origin https://github.com/mcap0/windowsphone8.1_revival.git
+          fi
+          git -C "$OSMOSIS_BUILD_ROOT/windowsphone8.1_revival" fetch origin 8033560ac7c2f5060c3de13d52a5ccb7fcf8ad46
+          git -C "$OSMOSIS_BUILD_ROOT/windowsphone8.1_revival" checkout --detach 8033560ac7c2f5060c3de13d52a5ccb7fcf8ad46
+          sysroot="$OSMOSIS_BUILD_ROOT/windowsphone8.1_revival/engine/sysroot/msvc"
+          if [[ ! -d "$sysroot/crt/include" || ! -d "$sysroot/sdk/include/um" ]]; then
+            url=https://github.com/Jake-Shadle/xwin/releases/download/0.10.0/xwin-0.10.0-x86_64-unknown-linux-musl.tar.gz
+            curl -fL "$url" -o /tmp/xwin.tar.gz
+            echo "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88  /tmp/xwin.tar.gz" | sha256sum -c -
+            mkdir -p /tmp/xwin
+            tar -xzf /tmp/xwin.tar.gz -C /tmp/xwin --strip-components=1
+            /tmp/xwin/xwin --accept-license --arch aarch --crt-version 14.44 --sdk-version 10.0.22621 splat --output "$sysroot"
+          fi
+      - name: Build upstream WebKit Release without PGO
+        run: ./scripts/build-webkit-source.sh
+      - name: Show build diagnostics
+        if: failure()
+        run: |
+          find "$OSMOSIS_BUILD_ROOT" -path '*/logs/*.log' -type f -print -exec tail -n 35 {} \; || true
+  angle:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build pinned ANGLE UWP Release ARM with v143
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/build-angle-source.ps1 -BuildRoot "$env:RUNNER_TEMP" -MSBuild (Get-Command msbuild).Source
