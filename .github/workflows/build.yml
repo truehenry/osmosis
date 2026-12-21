@@ -1,0 +1,39 @@
+name: ARM packages
+on:
+  workflow_dispatch:
+    inputs:
+      vclibs_url:
+        description: HTTPS URL to Microsoft.VCLibs.120.00.Phone ARM APPX from a trusted Microsoft source
+        required: true
+        type: string
+      vclibs_sha256:
+        description: SHA-256 of that APPX, obtained independently
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Download required Phone VC++ framework
+        shell: pwsh
+        env:
+          VCLIBS_URL: ${{ inputs.vclibs_url }}
+          VCLIBS_SHA256: ${{ inputs.vclibs_sha256 }}
+        run: |
+          if ($env:VCLIBS_URL -notmatch '^https://') { throw 'HTTPS is required' }
+          if ($env:VCLIBS_SHA256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid SHA-256' }
+          Invoke-WebRequest -Uri $env:VCLIBS_URL -OutFile "$env:RUNNER_TEMP\vclibs-phone.appx"
+          if ((Get-FileHash "$env:RUNNER_TEMP\vclibs-phone.appx" -Algorithm SHA256).Hash -ne $env:VCLIBS_SHA256) { throw 'Phone VC++ package hash mismatch' }
+      - name: Build and verify
+        shell: pwsh
+        run: ./scripts/build.ps1 -PhoneVCLibs "$env:RUNNER_TEMP\vclibs-phone.appx"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OsmosisView-ARM
+          path: dist/OsmosisView-ARM.zip
+          if-no-files-found: error

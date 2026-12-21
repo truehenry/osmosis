@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" IgnorableNamespaces="uap">
+  <Identity Name="OsmosisView.Test" Publisher="CN=OsmosisView Development" Version="0.1.0.0" ProcessorArchitecture="arm" />
+  <Properties><DisplayName>OsmosisView Test</DisplayName><PublisherDisplayName>OsmosisView</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
+  <Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.14393.0" MaxVersionTested="10.0.14393.0"/><PackageDependency Name="OsmosisView.Runtime" Publisher="CN=OsmosisView Development" MinVersion="0.1.0.0" /></Dependencies>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Applications><Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="OsmosisView.Test.App"><uap:VisualElements DisplayName="OsmosisView Test" Description="Shared runtime smoke test" BackgroundColor="#202020" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" /></Application></Applications>
+  <Capabilities><Capability Name="internetClient" /></Capabilities>
+</Package>
