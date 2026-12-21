@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   webkit:
-    if: ${{ !contains(github.event.head_commit.message, '[angle only]') }}
+    needs: angle
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
@@ -33,15 +33,23 @@ jobs:
             ln -s "$path" "$RUNNER_TEMP/llvm-bin/$name"
           done
           echo "$RUNNER_TEMP/llvm-bin" >> "$GITHUB_PATH"
-      - uses: actions/cache@v4
+      - name: Restore dependency cache
+        id: deps-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
-            work/windowsphone8.1_revival/engine/sysroot/msvc
             work/windowsphone8.1_revival/engine/deps/src
-            work/windowsphone8.1_revival/engine/out
+            work/windowsphone8.1_revival/engine/out/deps
+          key: deps-arm-8033560-llvm21-v1
+      - name: Restore intermediate WebKit cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/windowsphone8.1_revival/engine/out/webkit
             work/windowsphone8.1_revival/engine/webkit
             work/webkit-patch.sha256
-          key: webkit-arm-source-v1-8033560-628d6ce
+          key: webkit-arm-8033560-llvm21-${{ github.run_id }}
+          restore-keys: webkit-arm-8033560-llvm21-
       - name: Provision the ARM SDK and CRT
         shell: bash
         run: |
@@ -62,14 +70,50 @@ jobs:
             tar -xzf /tmp/xwin.tar.gz -C /tmp/xwin --strip-components=1
             /tmp/xwin/xwin --accept-license --arch aarch --crt-version 14.44.17.14 --sdk-version 10.0.22621 splat --preserve-ms-arch-notation --output "$sysroot"
           fi
-      - name: Build upstream WebKit Release without PGO
+      - name: Build dependencies if absent
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        env:
+          OSMOSIS_DEPS_ONLY: '1'
         run: ./scripts/build-webkit-source.sh
+      - name: Save completed dependencies
+        if: steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            work/windowsphone8.1_revival/engine/deps/src
+            work/windowsphone8.1_revival/engine/out/deps
+          key: deps-arm-8033560-llvm21-v1
+      - uses: actions/download-artifact@v4
+        with:
+          name: angle-arm
+          path: angle-arm
+      - name: Stage ANGLE headers and ARM import libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          deps="$OSMOSIS_BUILD_ROOT/windowsphone8.1_revival/engine/out/deps"
+          mkdir -p "$deps/include" "$deps/lib" "$OSMOSIS_BUILD_ROOT/angle-bin"
+          cp -R angle-arm/include/EGL angle-arm/include/GLES2 angle-arm/include/GLES3 angle-arm/include/KHR "$deps/include/"
+          cp angle-arm/lib/libEGL.lib angle-arm/lib/libGLESv2.lib "$deps/lib/"
+          cp angle-arm/bin/libEGL.dll angle-arm/bin/libGLESv2.dll "$OSMOSIS_BUILD_ROOT/angle-bin/"
+      - name: Build upstream WebKit Release without PGO
+        env:
+          OSMOSIS_SKIP_DEPS: '1'
+        run: ./scripts/build-webkit-source.sh
+      - name: Save intermediate WebKit outputs
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            work/windowsphone8.1_revival/engine/out/webkit
+            work/windowsphone8.1_revival/engine/webkit
+            work/webkit-patch.sha256
+          key: webkit-arm-8033560-llvm21-${{ github.run_id }}
       - name: Show build diagnostics
         if: failure()
         run: |
           find "$OSMOSIS_BUILD_ROOT" -path '*/logs/*.log' -type f -print -exec tail -n 35 {} \; || true
   angle:
-    if: ${{ !contains(github.event.head_commit.message, '[webkit only]') }}
     runs-on: windows-2022
     timeout-minutes: 90
     steps:
@@ -80,3 +124,29 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           ./scripts/build-angle-source.ps1 -BuildRoot "$env:RUNNER_TEMP" -MSBuild (Get-Command msbuild).Source
+      - name: Collect ARM DLLs, import libraries, headers and source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $src = "$env:RUNNER_TEMP/angle"
+          $out = "$env:RUNNER_TEMP/angle/winrt/10/src/Release_ARM"
+          $stage = "$env:RUNNER_TEMP/angle-stage"
+          New-Item -Type Directory -Force "$stage/bin", "$stage/lib", "$stage/include", "$stage/source" | Out-Null
+          foreach ($name in @('libEGL', 'libGLESv2')) {
+            Copy-Item "$out/$name.dll" "$stage/bin/"
+            Copy-Item "$out/lib/$name.lib" "$stage/lib/"
+          }
+          foreach ($name in @('EGL', 'GLES2', 'GLES3', 'KHR')) {
+            if (!(Test-Path "$src/include/$name")) { throw "Missing $name headers" }
+            Copy-Item "$src/include/$name" "$stage/include/" -Recurse
+          }
+          Copy-Item "$src/LICENSE" "$stage/LICENSE"
+          git -C $src archive --format=zip -o "$stage/source/angle-e0a02ffc.zip" HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'ANGLE source archive failed' }
+          git -C $src diff --binary | Out-File -Encoding utf8 "$stage/source/retarget.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: angle-arm
+          path: ${{ runner.temp }}/angle-stage
+          if-no-files-found: error
+          retention-days: 7

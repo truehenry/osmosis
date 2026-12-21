@@ -27,8 +27,14 @@ cp "$phone/kernelbase.lib" "$phone/synchronization.lib"
 printf '\n' > "$phone/empty.c"
 clang-cl --target=armv7-pc-windows-msvc -c "$phone/empty.c" "-Fo$phone/empty.obj"
 for lib in dbghelp DbgHelp winmm WinMM; do llvm-lib /machine:arm "/out:$phone/$lib.lib" "$phone/empty.obj"; done
-"$engine/deps/fetch.sh"
-"$engine/deps/build.sh"
+if [[ ${OSMOSIS_SKIP_DEPS:-0} != 1 ]]; then
+    "$engine/deps/fetch.sh"
+    "$engine/deps/build.sh"
+    printf '%s\n' "$source_commit" > "$engine/out/deps/.osmosis-deps-complete"
+else
+    [[ -f "$engine/out/deps/.osmosis-deps-complete" ]] || { echo 'Dependency cache is incomplete' >&2; exit 1; }
+fi
+[[ ${OSMOSIS_DEPS_ONLY:-0} != 1 ]] || exit 0
 if [[ ! -d "$engine/webkit/.git" ]]; then
     git init "$engine/webkit"
     git -C "$engine/webkit" remote add origin https://github.com/WebKit/WebKit.git
@@ -46,7 +52,12 @@ else
 fi
 # Explicitly prohibit profile-guided builds and inherited overrides.
 unset ENGINE_OUT ENGINE_EXTRA_FLAGS ENGINE_CMAKE_ARGS
-"$engine/configure.sh" -DWP81_PGO=OFF -DWP81_LTO=OFF
+angle_include="$engine/out/deps/include"
+angle_lib="$engine/out/deps/lib"
+[[ -f "$angle_include/GLES2/gl2.h" && -f "$angle_include/EGL/egl.h" && -f "$angle_lib/libGLESv2.lib" && -f "$angle_lib/libEGL.lib" ]] || { echo 'ANGLE headers or import libraries missing' >&2; exit 1; }
+"$engine/configure.sh" -DWP81_PGO=OFF -DWP81_LTO=OFF \
+    -DOpenGLES2_INCLUDE_DIR="$angle_include" -DOpenGLES2_LIBRARY="$angle_lib/libGLESv2.lib" \
+    -DEGL_INCLUDE_DIRS="$angle_include" -DEGL_LIBRARIES="$angle_lib/libEGL.lib"
 "$upstream/tools/enginebuild" webkit
 test -f "$engine/out/webkit/bin/webkit.dll"
 printf 'Engine built: %s\n' "$engine/out/webkit/bin/webkit.dll"
