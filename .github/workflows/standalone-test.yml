@@ -1,4 +1,5 @@
 name: Build standalone isolation app
+# Enforce ANGLE-verified minimum VC++ runtime version
 on:
   push:
     branches: [source-build]

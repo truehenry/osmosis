@@ -90,7 +90,19 @@ $msbuild = (Get-Command msbuild).Source
 Native 'Build standalone ARM host' $msbuild @($csproj,'/restore','/m','/verbosity:minimal','/p:Configuration=Release','/p:Platform=ARM','/p:AppxBundle=Never','/p:UapAppxPackageBuildMode=SideloadOnly','/p:AppxPackageSigningEnabled=false',"/p:AppxPackageDir=$root/packages/") 600
 $apps = @(Get-ChildItem "$root/packages" -Recurse -Filter '*.appx' | Where-Object { $_.DirectoryName -notmatch '[\\/]Dependencies([\\/]|$)' })
 if ($apps.Count -ne 1) { throw "Expected one standalone APPX; found $($apps.Count)" }
-Copy-Item $apps[0].FullName "$bundle/OsmosisView.Standalone.appx"
+# The SDK auto-generates a VC++ floor below the verified ANGLE requirement; correct it without rebuilding native code.
+$makeappx = Join-Path $sdk 'makeappx.exe'
+$unpacked = "$root/unpacked"
+Native 'Unpack standalone APPX' $makeappx @('unpack','/p',$apps[0].FullName,'/d',$unpacked,'/o') 180
+[xml]$appManifest = Get-Content "$unpacked/AppxManifest.xml" -Raw
+$appNs = [System.Xml.XmlNamespaceManager]::new($appManifest.NameTable)
+$appNs.AddNamespace('f','http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+$vcDependency = $appManifest.SelectSingleNode('/f:Package/f:Dependencies/f:PackageDependency[@Name="Microsoft.VCLibs.140.00"]',$appNs)
+if (!$vcDependency) { throw 'Standalone VC++ dependency not found' }
+$vcDependency.SetAttribute('MinVersion','14.0.24123.0')
+$appManifest.Save("$unpacked/AppxManifest.xml")
+Remove-Item -LiteralPath "$unpacked/AppxSignature.p7x", "$unpacked/AppxBlockMap.xml", "$unpacked/[Content_Types].xml", "$unpacked/AppxMetadata/CodeIntegrity.cat" -Force -ErrorAction SilentlyContinue
+Native 'Pack standalone APPX with verified VC++ minimum' $makeappx @('pack','/d',$unpacked,'/p',"$bundle/OsmosisView.Standalone.appx",'/o') 300
 Copy-Item "$InputDirectory/Dependencies/Microsoft.NET.Native.Framework.1.7.appx", "$InputDirectory/Dependencies/Microsoft.NET.Native.Runtime.1.7.appx" "$bundle/Dependencies/"
 Copy-Item $OldVCLibs "$bundle/Dependencies/Microsoft.VCLibs.ARM.14.00.appx"
 Copy-Item "$InputDirectory/notices" "$bundle/notices" -Recurse
@@ -113,7 +125,7 @@ try {
 }
 @'
 Standalone isolation test: trust the supplied self-signed test certificate after verifying its fingerprint.
-Install missing matching ARM dependencies, then install OsmosisView.Standalone.appx. Do not downgrade or remove newer frameworks.
+Install missing matching ARM dependencies, then install OsmosisView.Standalone.appx. VC++ 14 ARM >= 14.0.24123.0 is required. Do not downgrade or remove newer frameworks.
 The engine and ANGLE files are bundled in this test app. This package does not depend on OsmosisView.Runtime.
 The device's API compatibility and rendering remain unverified. This is a diagnostic package, not the shared runtime.
 Engine and library source: https://github.com/truehenry/osmosis/actions/runs/50775848478/artifacts/17427396235
