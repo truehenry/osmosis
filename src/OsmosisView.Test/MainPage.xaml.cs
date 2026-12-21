@@ -19,10 +19,10 @@ namespace OsmosisView.Test {
             [MarshalAs(UnmanagedType.LPWStr)] public string downloads;
             public int keepSessionCookies;
         }
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl)] static extern int lw_init(ref Config config);
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl)] static extern IntPtr lw_view_create(IntPtr panel, int width, int height, float scale);
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl)] static extern void lw_view_resize(IntPtr view, int width, int height);
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode)] static extern void lw_view_load_url(IntPtr view, string url);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern int lw_init(ref Config config);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern IntPtr lw_view_create(IntPtr panel, int width, int height, float scale);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_view_resize(IntPtr view, int width, int height);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)] static extern void lw_view_load_url(IntPtr view, string url);
         IntPtr view;
         public MainPage() { InitializeComponent(); }
         void Log(string text) { System.Diagnostics.Debug.WriteLine(text); Status.Text = text; }

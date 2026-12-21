@@ -1,0 +1,40 @@
+name: Package recovered runtime
+on:
+  push:
+    branches: [source-build]
+    paths: [.github/workflows/package-reuse.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Download recovered artifact 17427396235
+        uses: actions/download-artifact@v4
+        timeout-minutes: 15
+        with:
+          name: source-runtime-staging
+          run-id: 50775848478
+          github-token: ${{ github.token }}
+          path: staging
+      - name: Sign and verify packages
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { throw 'pefile installation failed' }
+          $vc = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs\14.0\Appx\Retail\ARM\Microsoft.VCLibs.arm.14.00.appx"
+          ./scripts/package-source.ps1 -VCLibs $vc -RuntimeDirectory "$PWD/staging/runtime" -SourceDirectory "$PWD/staging/source"
+      - uses: actions/upload-artifact@v4
+        timeout-minutes: 15
+        with:
+          name: OsmosisView-ARM-installation
+          path: dist/OsmosisView-ARM.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
