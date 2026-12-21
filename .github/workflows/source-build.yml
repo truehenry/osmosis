@@ -60,7 +60,7 @@ jobs:
             echo "d870eb4b2f390878af6da1ccd3cf321d22fcb72720984853b4be732ae597fc88  /tmp/xwin.tar.gz" | sha256sum -c -
             mkdir -p /tmp/xwin
             tar -xzf /tmp/xwin.tar.gz -C /tmp/xwin --strip-components=1
-            /tmp/xwin/xwin --accept-license --arch aarch --crt-version 14.44.17.14 --sdk-version 10.0.22621 splat --output "$sysroot"
+            /tmp/xwin/xwin --accept-license --arch aarch --crt-version 14.44.17.14 --sdk-version 10.0.22621 splat --preserve-ms-arch-notation --output "$sysroot"
           fi
       - name: Build upstream WebKit Release without PGO
         run: ./scripts/build-webkit-source.sh
