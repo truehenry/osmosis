@@ -1,0 +1,42 @@
+name: Check test host and VC runtime
+on:
+  push:
+    branches: [source-build]
+    paths: [.github/workflows/packaging-check.yml, src/OsmosisView.Test/**]
+permissions:
+  contents: read
+jobs:
+  test-host:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Inspect installed ARM VCLibs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs\14.0\Appx\Retail\ARM"
+          $packages = @(Get-ChildItem $base -Filter '*.appx' -ErrorAction SilentlyContinue)
+          if ($packages.Count -eq 0) { throw "ARM VCLibs 14 APPX not found at $base" }
+          $tool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          foreach ($p in $packages) {
+            Write-Host "Package $($p.FullName) SHA256 $((Get-FileHash $p.FullName -Algorithm SHA256).Hash)"
+            & $tool verify /pa /v $p.FullName
+            if ($LASTEXITCODE -ne 0) { throw 'Microsoft framework signature verification failed' }
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            $zip = [IO.Compression.ZipFile]::OpenRead($p.FullName)
+            try {
+              $stream = $zip.GetEntry('AppxManifest.xml').Open()
+              $reader = [IO.StreamReader]::new($stream)
+              [xml]$manifest = $reader.ReadToEnd()
+              $reader.Dispose()
+              $id = $manifest.Package.Identity
+              Write-Host "Identity $($id.Name) $($id.Version) $($id.ProcessorArchitecture) $($id.Publisher)"
+            } finally { $zip.Dispose() }
+          }
+      - name: Build ARM test host
+        shell: pwsh
+        run: |
+          msbuild src/OsmosisView.Test/OsmosisView.Test.csproj /restore /m /p:Configuration=Release /p:Platform=ARM /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=false
+          if ($LASTEXITCODE -ne 0) { throw "Test host failed: $LASTEXITCODE" }
