@@ -1,5 +1,9 @@
 # OsmosisView
 
+Source build migration is in progress. Do not use the legacy prebuilt packaging workflow for releases: it fetches the older APPX. The source build scripts are untested and do not yet produce signed packages or a complete source and licence bundle.
+
+`scripts/build-webkit-source.sh` follows upstream's pinned WebKit sources and patches using Release without PGO; it requires a separately provisioned upstream-compatible ARM MSVC/Windows SDK sysroot. `scripts/build-angle-source.ps1` builds upstream's pinned ANGLE revision with a Windows Phone 8.1 toolchain. The hosted Windows 2022 runner lacks that toolchain, as shown by the source-build preflight workflow. A Windows runner with Visual Studio 2013 and Windows Phone 8.1 SDK, or a verified way to install the equivalent toolset, is required.
+
 Milestone 3 is **in progress and unverified**. This checkout contains a proposed Windows 10 Mobile ARM framework manifest, minimal UWP test host, packaging script and manually dispatched Windows workflow. It does not contain a working build, verified signatures, downloadable packages or device results.
 
 The framework is designed to hold the five unmodified runtime files, downloaded from the pinned upstream APPX and hash checked. The test declares a package dependency, obtains the framework resource directory from the package graph, uses the C ABI represented by `third_party/upstream/lumiaweb.h`, and keeps application data in its own storage. No engine files are copied into the test package. Correct ABI marshaling, framework DLL/resource resolution and rendering on 14393 still require a real build and device test.
