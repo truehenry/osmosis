@@ -66,7 +66,9 @@ try {
 }
 Exec { & python scripts/validate_packages.py "$dist\bundle" "$RuntimeDirectory/runtime-files.json" Microsoft.VCLibs.140.00 }
 Copy-Item scripts/INSTALL.txt "$dist\bundle\INSTALL.txt"
+Copy-Item "$RuntimeDirectory/runtime-files.json", "$RuntimeDirectory/static-check.json" "$dist/bundle"
 Copy-Item "$SourceDirectory/notices" "$dist/bundle/notices" -Recurse
+Copy-Item "$SourceDirectory/archives" "$dist/bundle/source" -Recurse
 Copy-Item "$SourceDirectory/SHA256SUMS", "$SourceDirectory/README.txt" "$dist/bundle"
 Get-ChildItem "$dist\bundle" -Recurse -File | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash,$_.FullName.Substring(("$dist\bundle\").Length) } | Set-Content "$dist\bundle\SHA256SUMS.txt"
 Compress-Archive -Path "$dist\bundle\*" -DestinationPath "$dist\OsmosisView-ARM.zip"

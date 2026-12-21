@@ -20,6 +20,8 @@ git -C "$engine/webkit" archive --format=tar HEAD | gzip -n > "$output/archives/
 cp -a "$engine/deps/src/archives/." "$output/archives/"
 cp "$OSMOSIS_ANGLE_ARTIFACT/source/angle-e0a02ffc.zip" "$OSMOSIS_ANGLE_ARTIFACT/source/retarget.patch" "$output/archives/"
 cp "$OSMOSIS_ANGLE_ARTIFACT/LICENSE" "$output/notices/ANGLE-LICENSE"
+repo=$(cd "$(dirname "$0")/.." && pwd)
+git -C "$repo" archive --format=tar HEAD | gzip -n > "$output/archives/osmosis-build-source.tar.gz"
 cp "$upstream/LICENSE" "$output/notices/UPSTREAM-LICENSE"
 cp "$upstream/THIRD-PARTY.md" "$output/notices/UPSTREAM-THIRD-PARTY.md"
 # Keep all named notices in the WebKit and unpacked dependency trees with their relative paths.
@@ -38,6 +40,19 @@ for label, root in [('webkit', engine / 'webkit'), ('dependencies', engine / 'de
             destination = output / label / source.relative_to(root)
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination)
+PY
+python3 - "$OSMOSIS_ANGLE_ARTIFACT/source/angle-e0a02ffc.zip" "$output/notices/angle" <<'PY'
+import sys, zipfile
+from pathlib import Path
+archive, output = sys.argv[1], Path(sys.argv[2])
+with zipfile.ZipFile(archive) as z:
+    for item in z.infolist():
+        path = Path(item.filename)
+        if item.is_dir() or path.is_absolute() or '..' in path.parts: continue
+        if not path.name.upper().startswith(('LICENSE', 'LICENCE', 'COPYING', 'NOTICE', 'COPYRIGHT')): continue
+        target = output / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(z.read(item))
 PY
 cat > "$output/README.txt" <<'TEXT'
 Source inputs for the OsmosisView runtime. revival-source contains the upstream build scripts, port and patches;

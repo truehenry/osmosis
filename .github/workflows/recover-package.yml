@@ -1,0 +1,90 @@
+name: Recover and package source build
+on:
+  push:
+    branches: [source-build]
+    paths: [.github/workflows/recover-package.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      OSMOSIS_BUILD_ROOT: ${{ github.workspace }}/work
+      OSMOSIS_SOURCE_OUTPUT: ${{ github.workspace }}/staging/source
+      OSMOSIS_ANGLE_ARTIFACT: ${{ github.workspace }}/angle-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore completed dependencies
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/windowsphone8.1_revival/engine/deps/src
+            work/windowsphone8.1_revival/engine/out/deps
+          key: deps-arm-8033560-llvm21-v1
+          fail-on-cache-miss: true
+      - name: Restore compiled WebKit
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            work/windowsphone8.1_revival/engine/out/webkit
+            work/windowsphone8.1_revival/engine/webkit
+            work/webkit-patch.sha256
+          key: webkit-arm-8033560-llvm21-50764079614
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: angle-arm
+          run-id: 50764079614
+          github-token: ${{ github.token }}
+          path: angle-arm
+      - name: Recover source checkout and stage ARM runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="$OSMOSIS_BUILD_ROOT/windowsphone8.1_revival"
+          git init "$repo"
+          git -C "$repo" remote add origin https://github.com/mcap0/windowsphone8.1_revival.git
+          git -C "$repo" fetch --depth=1 origin 8033560ac7c2f5060c3de13d52a5ccb7fcf8ad46
+          git -C "$repo" checkout --detach 8033560ac7c2f5060c3de13d52a5ccb7fcf8ad46
+          engine="$repo/engine"
+          test -f "$engine/out/webkit/bin/webkit.dll" || { echo 'Cached DLL absent; incremental relink required' >&2; exit 1; }
+          python3 scripts/stage-runtime.py --webkit "$engine/out/webkit/bin/webkit.dll" --angle-dir "$OSMOSIS_ANGLE_ARTIFACT/bin" --icu "$engine/out/deps/lib/icudt77l.dat" --ca "$repo/apps/Browser/Browser/cacert.pem" --output staging/runtime
+          python3 -m pip install --user --break-system-packages pefile==2024.8.26
+          python3 scripts/static-runtime-check.py staging/runtime
+          scripts/assemble-sources.sh
+          echo 'Device-specific API-set import audit unavailable; compatibility remains unverified.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-runtime-staging
+          path: staging
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+  package:
+    needs: recover
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - uses: actions/download-artifact@v4
+        with:
+          name: source-runtime-staging
+          path: staging
+      - name: Package and verify ARM APPXs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { throw 'pefile installation failed' }
+          $vc = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs\14.0\Appx\Retail\ARM\Microsoft.VCLibs.arm.14.00.appx"
+          ./scripts/package-source.ps1 -VCLibs $vc -RuntimeDirectory "$PWD/staging/runtime" -SourceDirectory "$PWD/staging/source"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OsmosisView-ARM
+          path: dist/OsmosisView-ARM.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
