@@ -1,0 +1,22 @@
+name: Source build preflight
+on:
+  push:
+    branches: [source-build]
+permissions: {}
+jobs:
+  check-windows-phone-toolchain:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - name: Check upstream ANGLE toolchain
+        shell: pwsh
+        run: |
+          $vs = "${env:ProgramFiles(x86)}\Microsoft Visual Studio 12.0"
+          $sdk = "${env:ProgramFiles(x86)}\Microsoft SDKs\WindowsPhoneApp\v8.1"
+          $msbuild = "${env:ProgramFiles(x86)}\MSBuild\12.0\Bin\MSBuild.exe"
+          $tools = "$vs\VC\bin\x86_arm\cl.exe"
+          $targets = "${env:ProgramFiles(x86)}\MSBuild\Microsoft.Cpp\v4.0\V120\Platforms\ARM\PlatformToolsets\v120_wp81"
+          foreach ($path in @($msbuild, $tools, $sdk, $targets)) { Write-Host "$path : $(Test-Path $path)" }
+          if (!(Test-Path $msbuild) -or !(Test-Path $tools) -or !(Test-Path $sdk) -or !(Test-Path $targets)) {
+            throw 'Upstream ANGLE requires Visual Studio 2013 v120_wp81 and Windows Phone 8.1 SDK; this runner does not provide them.'
+          }
