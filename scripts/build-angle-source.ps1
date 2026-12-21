@@ -16,6 +16,7 @@ if ($LASTEXITCODE -ne 0) { throw 'ANGLE checkout failed' }
 Get-ChildItem "$angle\winrt\10\src" -Filter '*.vcxproj' | ForEach-Object {
     $text = Get-Content $_.FullName -Raw
     $text = $text.Replace('<TreatWarningAsError>true</TreatWarningAsError>', '<TreatWarningAsError>false</TreatWarningAsError>')
+    $text = $text.Replace('<DisableSpecificWarnings>', '<DisableSpecificWarnings>4996;')
     [IO.File]::WriteAllText($_.FullName, $text)
 }
 & $MSBuild "$angle\winrt\10\src\angle.sln" /m /p:Configuration=Release /p:Platform=ARM /p:PlatformToolset=v143 /p:WindowsTargetPlatformVersion=10.0.19041.0
