@@ -73,14 +73,11 @@ $vcIdentity = $vcManifest.Package.Identity
 if ($vcIdentity.Name -ne 'Microsoft.VCLibs.140.00' -or $vcIdentity.ProcessorArchitecture -ne 'arm' -or [version]$vcIdentity.Version -lt [version]'14.0.27323.0' -or $vcIdentity.Publisher -ne 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US') { throw 'Unexpected ARM VC++ 14 framework identity' }
 Native 'Verify Microsoft VC signature' $signtool @('verify','/pa','/v',$VCLibs)
 Copy-Item $VCLibs "$bundle/Dependencies/Microsoft.VCLibs.ARM.14.00.appx"
+# Windows Mobile 14393 rejects package dependencies in framework manifests.
 [xml]$runtimeManifest = Get-Content "$root/runtime/AppxManifest.xml" -Raw
 $ns = [System.Xml.XmlNamespaceManager]::new($runtimeManifest.NameTable)
 $ns.AddNamespace('f', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
-$dependency = $runtimeManifest.SelectSingleNode('/f:Package/f:Dependencies/f:PackageDependency', $ns)
-$dependency.SetAttribute('Name', $vcIdentity.Name)
-$dependency.SetAttribute('Publisher', $vcIdentity.Publisher)
-$dependency.SetAttribute('MinVersion', $vcIdentity.Version)
-$runtimeManifest.Save("$root/runtime/AppxManifest.xml")
+if ($runtimeManifest.SelectNodes('/f:Package/f:Dependencies/f:PackageDependency', $ns).Count -ne 0) { throw 'Framework must not declare package dependencies' }
 Native 'Pack runtime APPX' $makeappx @('pack','/d',"$root/runtime",'/p',"$bundle/OsmosisView.Runtime.appx",'/o') 300
 $buildArgs = @('src/OsmosisView.Test/OsmosisView.Test.csproj','/restore','/m','/verbosity:minimal','/p:Configuration=Release','/p:Platform=ARM','/p:AppxBundle=Never','/p:UapAppxPackageBuildMode=SideloadOnly','/p:AppxPackageSigningEnabled=false',"/p:AppxPackageDir=$root/test-packages/")
 Native 'Build test host' $msbuild $buildArgs 600
@@ -105,7 +102,7 @@ try {
         Remove-Item "Cert:\CurrentUser\My\$certThumbprint" -DeleteKey -ErrorAction SilentlyContinue
     }
 }
-Native 'Validate package contents' $python @('scripts/validate_packages.py',$bundle,"$RuntimeDirectory/runtime-files.json",'Microsoft.VCLibs.140.00') 180
+Native 'Validate package contents' $python @('scripts/validate-framework-fix.py',$bundle,"$RuntimeDirectory/runtime-files.json") 180
 Copy-Item scripts/INSTALL.txt "$bundle/INSTALL.txt"
 Copy-Item "$RuntimeDirectory/runtime-files.json", "$RuntimeDirectory/static-check.json" "$bundle/"
 [void](Timed 'Copy corresponding source and notices' { param($source,$destination)
