@@ -94,7 +94,7 @@ try {
     $certThumbprint = (Timed 'Create nonexportable signing certificate' {
         $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=OsmosisView Development' -KeyUsage DigitalSignature -KeyExportPolicy NonExportable -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
         $cert.Thumbprint
-    } @() 90)[0]
+    } @() 90)
     [void](Timed 'Export public certificate' { param($thumb,$path) Export-Certificate -Cert "Cert:\CurrentUser\My\$thumb" -FilePath $path | Out-Null } @($certThumbprint,"$bundle/OsmosisView.cer") 60)
     foreach ($app in @('OsmosisView.Runtime.appx','OsmosisView.Test.appx')) { Native "Sign $app" $signtool @('sign','/fd','SHA256','/sha1',$certThumbprint,"$bundle/$app") 180 }
     [void](Timed 'Trust test certificate noninteractively' { param($path,$store) Import-Certificate -FilePath $path -CertStoreLocation $store | Out-Null } @("$bundle/OsmosisView.cer",$trustStore) 60)

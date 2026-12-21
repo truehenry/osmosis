@@ -1,4 +1,5 @@
 name: Package recovered runtime
+# Retry with complete certificate thumbprint
 on:
   push:
     branches: [source-build]
