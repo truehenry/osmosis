@@ -5,6 +5,7 @@ on:
     paths: [.github/workflows/packaging-check.yml, src/OsmosisView.Test/**]
 permissions:
   contents: read
+  actions: read
 jobs:
   test-host:
     runs-on: windows-2022
@@ -35,6 +36,23 @@ jobs:
               Write-Host "Identity $($id.Name) $($id.Version) $($id.ProcessorArchitecture) $($id.Publisher)"
             } finally { $zip.Dispose() }
           }
+      - uses: actions/download-artifact@v4
+        with:
+          name: angle-arm
+          run-id: 50764079614
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/angle-artifact
+      - name: Check ANGLE imports and packaging script syntax
+        shell: pwsh
+        run: |
+          python -m pip install pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { throw 'pefile install failed' }
+          $vc = "${env:ProgramFiles(x86)}\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs\14.0\Appx\Retail\ARM\Microsoft.VCLibs.arm.14.00.appx"
+          python scripts/check-vclibs.py $vc "$env:RUNNER_TEMP/angle-artifact/bin"
+          if ($LASTEXITCODE -ne 0) { throw 'ANGLE imports are absent from the SDK framework' }
+          $tokens = $null; $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'scripts/package-source.ps1'), [ref]$tokens, [ref]$errors)
+          if ($errors.Count -ne 0) { $errors | ForEach-Object { Write-Error $_ }; throw 'Packaging script has syntax errors' }
       - name: Build ARM test host
         shell: pwsh
         run: |

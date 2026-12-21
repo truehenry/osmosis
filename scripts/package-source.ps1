@@ -49,7 +49,7 @@ Exec { & msbuild src/OsmosisView.Test/OsmosisView.Test.csproj /restore /p:Config
 $test = @(Get-ChildItem "$root\test-packages" -Recurse -Filter '*.appx' | Where-Object { $_.Name -notmatch 'vclibs|net.native' })
 if ($test.Count -ne 1) { throw "Expected exactly one test APPX; found $($test.Count)" }
 Copy-Item $test[0].FullName "$dist\bundle\OsmosisView.Test.appx"
-Get-ChildItem "$root\test-packages" -Recurse -Filter '*.appx' | Where-Object { $_.FullName -ne $test[0].FullName } | Copy-Item -Destination "$dist\bundle\Dependencies"
+Get-ChildItem "$root\test-packages" -Recurse -Filter '*.appx' | Where-Object { $_.DirectoryName -match '[\\/]Dependencies[\\/]ARM$' -and $_.Name -notmatch 'vclibs' } | Copy-Item -Destination "$dist\bundle\Dependencies"
 # A per-run test identity; private key stays only in the ephemeral Windows certificate store.
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=OsmosisView Development' -KeyUsage DigitalSignature -FriendlyName 'OsmosisView test signing' -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3')
 try {
