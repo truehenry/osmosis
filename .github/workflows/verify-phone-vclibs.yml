@@ -1,0 +1,28 @@
+name: Verify Phone VCLibs
+on:
+  push:
+    branches: [validation/vclibs]
+permissions: {}
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Check original Microsoft framework
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appx = "$env:RUNNER_TEMP\phone-vclibs.appx"
+          Invoke-WebRequest 'https://github.com/Yasukoisreal/YTMusicWP/releases/download/v2.5.0/Microsoft.VCLibs.ARM.12.00.Phone.appx' -OutFile $appx
+          $sha = (Get-FileHash $appx -Algorithm SHA256).Hash
+          if ($sha -ne 'a40b1a78e11af86ff346030d0543bb64aa0cd7dd695117b095288283a21e5715') { throw "SHA-256 mismatch: $sha" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($appx, "$env:RUNNER_TEMP\phone-vclibs")
+          [xml]$manifest = Get-Content "$env:RUNNER_TEMP\phone-vclibs\AppxManifest.xml" -Raw
+          $id = $manifest.Package.Identity
+          if ($id.Name -ne 'Microsoft.VCLibs.120.00.Phone' -or $id.ProcessorArchitecture -ne 'arm' -or [version]$id.Version -lt [version]'12.0.30113.0' -or $id.Publisher -ne 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US') { throw 'Unexpected manifest identity' }
+          $tool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).FullName
+          if (!$tool) { throw 'SignTool not found' }
+          & $tool verify /pa /v $appx
+          if ($LASTEXITCODE -ne 0) { throw "SignTool verification failed: $LASTEXITCODE" }
+          Write-Host "Verified: $($id.Name), $($id.ProcessorArchitecture), $($id.Version), SHA-256 $sha"
