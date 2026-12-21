@@ -114,6 +114,7 @@ Copy-Item "$RuntimeDirectory/runtime-files.json", "$RuntimeDirectory/static-chec
     Copy-Item "$source/archives" "$destination/source" -Recurse
     Copy-Item "$source/SHA256SUMS", "$source/README.txt" $destination
 } @($SourceDirectory,$bundle) 600)
+Native 'Archive current Osmosis source' (Get-Command git).Source @('archive','--format=zip','-o',"$bundle/source/osmosis-current-source.zip",'HEAD') 120
 [void](Timed 'Hash installation bundle' { param($destination)
     $ErrorActionPreference = 'Stop'
     Get-ChildItem $destination -Recurse -File | ForEach-Object { '{0}  {1}' -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash,$_.FullName.Substring($destination.Length + 1) } | Set-Content "$destination/SHA256SUMS.txt"

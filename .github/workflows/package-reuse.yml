@@ -1,5 +1,5 @@
 name: Package recovered runtime
-# Retry with complete certificate thumbprint
+# Bundle the exact Osmosis source revision
 on:
   push:
     branches: [source-build]
