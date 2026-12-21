@@ -1,0 +1,42 @@
+name: Repackage with 2016 ARM VCLibs
+on:
+  push:
+    branches: [source-build]
+    paths: [.github/workflows/repackage-2016.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repackage:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch selected release files and 2016 framework
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install pefile==2024.8.26
+          if ($LASTEXITCODE -ne 0) { throw 'pefile install failed' }
+          python scripts/extract-release.py "$env:RUNNER_TEMP/input"
+          if ($LASTEXITCODE -ne 0) { throw 'Release extraction failed' }
+          Invoke-WebRequest 'https://raw.githubusercontent.com/DarkAngelFR/Divers/master/Release%20Dependencies/ARM/Microsoft.VCLibs.ARM.14.00.appx' -OutFile "$env:RUNNER_TEMP/vclibs2016.appx"
+      - name: Repackage, sign and verify
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./scripts/repackage-2016.ps1 -InputDirectory "$env:RUNNER_TEMP/input" -OldVCLibs "$env:RUNNER_TEMP/vclibs2016.appx"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OsmosisView-ARM-installation-2016-vclibs
+          path: dist/OsmosisView-ARM-install.zip
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OsmosisView-project-source
+          path: dist/OsmosisView-source.zip
+          if-no-files-found: error
+          retention-days: 14
