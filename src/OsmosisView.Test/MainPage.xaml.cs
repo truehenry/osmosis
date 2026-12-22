@@ -240,7 +240,7 @@ namespace OsmosisView.Test {
             scrollIntoViewUntil = now.AddMilliseconds(1200);
             nextScrollAt = now;
             pending.Enqueue("field focus applied kind=" + kind + " len=" + uiText.Length + " rect=" + x + "," + y + "," + width + "," + height +
-                " enter=" + enterAction + " inputScope=" + HiddenInput.InputScope.Names[0].Name + " focusState=" + HiddenInput.FocusState);
+                " enter=" + enterAction + " inputScope=" + HiddenInput.InputScope.Names[0].NameValue + " focusState=" + HiddenInput.FocusState);
         }
 
         void HandleFieldUpdate(int kind, string text, int selStart, int selEnd, int enterAction, int maxLength, uint sequence) {
