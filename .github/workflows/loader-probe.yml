@@ -1,0 +1,46 @@
+name: Build loader probe
+on:
+  push:
+    branches: [source-build]
+    paths: [.github/workflows/loader-probe.yml]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build, pack and sign probe
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'probe'
+          $pkgs = Join-Path $root 'pkgs'
+          New-Item -ItemType Directory -Force $pkgs, "$root\dist" | Out-Null
+          msbuild src/LoaderProbe/LoaderProbe.csproj /restore /p:Configuration=Release /p:Platform=ARM /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=false /p:AppxPackageDir="$pkgs\" /m
+          if ($LASTEXITCODE -ne 0) { throw 'probe build failed' }
+          $app = @(Get-ChildItem $pkgs -Recurse -Filter 'LoaderProbe*.appx' | Where-Object { $_.Name -notmatch 'vclibs|net.native' })
+          if ($app.Count -ne 1) { throw "Expected one probe APPX, found $($app.Count)" }
+          $sdk = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).DirectoryName
+          $sign = Join-Path $sdk 'signtool.exe'
+          Copy-Item $app[0].FullName "$root\dist\LoaderProbe.appx"
+          $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=OsmosisView Development' -KeyUsage DigitalSignature -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3')
+          try {
+            Import-Certificate -FilePath (Export-Certificate -Cert $cert -FilePath "$root\dist\LoaderProbe.cer" -PassThru).FullName -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
+            & $sign sign /fd SHA256 /sha1 $cert.Thumbprint "$root\dist\LoaderProbe.appx"
+            if ($LASTEXITCODE -ne 0) { throw 'sign failed' }
+            & $sign verify /pa "$root\dist\LoaderProbe.appx"
+            if ($LASTEXITCODE -ne 0) { throw 'verify failed' }
+          } finally {
+            Remove-Item "Cert:\LocalMachine\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+            Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LoaderProbe
+          path: ${{ runner.temp }}/probe/dist
+          if-no-files-found: error
+          retention-days: 3

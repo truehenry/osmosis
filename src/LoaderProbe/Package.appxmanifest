@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest" IgnorableNamespaces="uap mp">
+  <Identity Name="OsmosisView.LoaderProbe" Publisher="CN=OsmosisView Development" Version="0.1.0.0" ProcessorArchitecture="arm" />
+  <mp:PhoneIdentity PhoneProductId="b7f3c2d1-2e4a-4b5c-9d6e-7f8a9b0c1d2e" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
+  <Properties><DisplayName>Loader Probe</DisplayName><PublisherDisplayName>OsmosisView</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
+  <Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.14393.0" MaxVersionTested="10.0.14393.0"/></Dependencies>
+  <Resources><Resource Language="en-us" /></Resources>
+  <Applications><Application Id="App" Executable="$targetnametoken$.exe" EntryPoint="LoaderProbe.App"><uap:VisualElements DisplayName="Loader Probe" Description="Import availability probe" BackgroundColor="#202020" Square150x150Logo="Assets\Logo150.png" Square44x44Logo="Assets\Logo44.png" /></Application></Applications>
+  <Capabilities><Capability Name="internetClient" /></Capabilities>
+</Package>
