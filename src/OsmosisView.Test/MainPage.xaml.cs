@@ -958,27 +958,6 @@ namespace OsmosisView.Test {
                 lw_view_set_visible(view, 1);
                 lw_view_load_url(view, "https://www.google.com/");
                 await WriteLog("Engine initialised; test page requested.");
-                try {
-                    string kbMarker = System.IO.Path.Combine(ApplicationData.Current.LocalFolder.Path, "kbtest.done");
-                    if (!System.IO.File.Exists(kbMarker)) {
-                        System.IO.File.WriteAllText(kbMarker, "1");
-                        await Task.Delay(800);
-                        suppressBlurNotify = true;
-                        bool focused = HiddenInput.Focus(FocusState.Programmatic);
-                        await WriteLog("KBTEST focusResult=" + focused + " state=" + HiddenInput.FocusState);
-                        await Task.Delay(1500);
-                        bool visible = false;
-                        try { visible = InputPane.GetForCurrentView().Visible; } catch (Exception ex) { await WriteLog("KBTEST visible error " + ex.Message); }
-                        await WriteLog("KBTEST inputPaneVisible=" + visible);
-                        suppressBlurNotify = true;
-                        try { HiddenInput.IsEnabled = false; } catch { }
-                        suppressBlurNotify = false;
-                        await Task.Delay(900);
-                        bool visible2 = false;
-                        try { visible2 = InputPane.GetForCurrentView().Visible; } catch { }
-                        await WriteLog("KBTEST afterDisable state=" + HiddenInput.FocusState + " visible=" + visible2);
-                    }
-                } catch (Exception ex) { await WriteLog("KBTEST error " + ex); }
             } catch (Exception ex) { Status.Text = "Initialisation error: " + ex; Status.Visibility = Visibility.Visible; await WriteLog("Initialisation error: " + ex); }
         }
 
