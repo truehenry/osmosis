@@ -159,6 +159,7 @@ namespace OsmosisView.Test {
   window.__osmosisTheme = dark ? 'dark' : 'light';
   try {
     var orig = window.matchMedia ? window.matchMedia.bind(window) : null;
+    try { window.__osmosisNativeDark = orig ? orig('(prefers-color-scheme: dark)').matches : null; } catch(e) { window.__osmosisNativeDark = 'err'; }
     function fake(matches){
       return {
         matches: matches, media: '', onchange: null,
@@ -216,7 +217,9 @@ namespace OsmosisView.Test {
 ";
         }
 
-        const string ViewportScript = @"
+        string BuildViewportScript() {
+            int cssWidth = Math.Max(1, (int)Math.Round(Surface.ActualWidth));
+            return @"
 (function(){
   try {
     var head = document.head || document.documentElement;
@@ -227,13 +230,13 @@ namespace OsmosisView.Test {
       m.setAttribute('name', 'viewport');
       head.appendChild(m);
     }
-    if (!/width\s*=\s*device-width/i.test(m.getAttribute('content') || '')) {
-      m.setAttribute('content', 'width=device-width, initial-scale=1, minimum-scale=1');
-    }
-    return 'viewport=' + m.getAttribute('content');
+    var content = 'width=' + __CSSWIDTH__ + ', initial-scale=1, minimum-scale=1';
+    if (m.getAttribute('content') !== content) m.setAttribute('content', content);
+    return 'viewport=' + content;
   } catch(e) { return 'err ' + e; }
 })()
-";
+".Replace("__CSSWIDTH__", cssWidth.ToString());
+        }
 
         const string DiagnosticScript = @"
 (function(){
@@ -252,6 +255,9 @@ namespace OsmosisView.Test {
     dark: mm('(prefers-color-scheme: dark)'),
     light: mm('(prefers-color-scheme: light)'),
     colorScheme: cs(),
+    nativeDark: window.__osmosisNativeDark,
+    htmlBg: getComputedStyle(document.documentElement).backgroundColor,
+    bodyBg: document.body ? getComputedStyle(document.body).backgroundColor : '',
     themeAttr: document.documentElement ? document.documentElement.getAttribute('data-osmosis-theme') : '',
     theme: window.__osmosisTheme || '',
     title: document.title,
@@ -293,14 +299,14 @@ namespace OsmosisView.Test {
             if (viewportScriptAtCommit && !loadFinished && view != IntPtr.Zero) {
                 viewportScriptAtCommit = false;
                 try {
-                    lw_view_run_script(view, 8, ViewportScript);
+                    lw_view_run_script(view, 8, BuildViewportScript());
                     pending.Enqueue("viewport script sent");
                 } catch (Exception ex) { await WriteLog("viewport script error " + ex); }
             }
             if (loadFinished && !scriptRequested && view != IntPtr.Zero) {
                 scriptRequested = true;
                 SendThemeScript(6);
-                lw_view_run_script(view, 8, ViewportScript);
+                lw_view_run_script(view, 8, BuildViewportScript());
                 try {
                     lw_view_run_script(view, 3, DiagnosticScript);
                     pending.Enqueue("requested diagnostic script result");
@@ -493,6 +499,30 @@ namespace OsmosisView.Test {
             } catch (Exception ex) { pending.Enqueue("input cancel error " + ex.Message); }
         }
 
+        void AttachXamlInput() {
+            try {
+                Surface.PointerPressed += XamlPointerPressed;
+                Surface.PointerMoved += XamlPointerMoved;
+                Surface.PointerReleased += XamlPointerReleased;
+                Surface.PointerCanceled += XamlPointerCanceled;
+                Surface.PointerCaptureLost += XamlPointerCanceled;
+                pending.Enqueue("XAML pointer input attached");
+            } catch (Exception ex) {
+                pending.Enqueue("XAML pointer attach error: " + ex);
+            }
+        }
+
+        void XamlPointerPressed(object sender, PointerRoutedEventArgs e) {
+            try { Surface.CapturePointer(e.Pointer); } catch { }
+            InputPointerPressed(sender, e);
+        }
+        void XamlPointerMoved(object sender, PointerRoutedEventArgs e) { InputPointerMoved(sender, e); }
+        void XamlPointerReleased(object sender, PointerRoutedEventArgs e) {
+            InputPointerReleased(sender, e);
+            try { Surface.ReleasePointerCapture(e.Pointer); } catch { }
+        }
+        void XamlPointerCanceled(object sender, PointerRoutedEventArgs e) { InputPointerCanceled(sender, e); }
+
         void AttachInput() {
             try {
                 input = Surface.CreateCoreIndependentInputSource(CoreInputDeviceTypes.Touch | CoreInputDeviceTypes.Mouse | CoreInputDeviceTypes.Pen);
@@ -502,7 +532,8 @@ namespace OsmosisView.Test {
                 input.PointerCaptureLost += InputPointerCanceled;
                 pending.Enqueue("CoreIndependentInputSource attached");
             } catch (Exception ex) {
-                pending.Enqueue("CoreIndependentInputSource attach error: " + ex);
+                pending.Enqueue("CoreIndependentInputSource attach error: " + ex.Message);
+                AttachXamlInput();
             }
         }
 
