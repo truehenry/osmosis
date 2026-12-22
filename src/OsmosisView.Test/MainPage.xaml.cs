@@ -511,6 +511,7 @@ namespace OsmosisView.Test {
         void AttachXamlInput() {
             try {
                 Root.ManipulationMode = ManipulationModes.None;
+                Surface.IsHitTestVisible = false;
                 Root.PointerPressed += XamlPointerPressed;
                 Root.PointerMoved += XamlPointerMoved;
                 Root.PointerReleased += XamlPointerReleased;
@@ -589,8 +590,8 @@ namespace OsmosisView.Test {
                 int h = Math.Max(1, (int)Math.Round(Surface.ActualHeight * scale));
                 IntPtr panel = Marshal.GetIUnknownForObject(Surface);
                 try {
-                    await WriteLog("calling lw_view_create size=" + w + "x" + h + " scale=" + scale);
-                    view = lw_view_create(panel, w, h, scale);
+                    await WriteLog("calling lw_view_create size=" + w + "x" + h + " deviceScale=1 logicalScale=" + scale + " bounds=" + Window.Current.Bounds.Width + "x" + Window.Current.Bounds.Height);
+                    view = lw_view_create(panel, w, h, 1.0f);
                 } finally { Marshal.Release(panel); }
                 await WriteLog("lw_view_create returned 0x" + view.ToInt64().ToString("X"));
                 if (view == IntPtr.Zero) throw new Exception("lw_view_create returned null");
