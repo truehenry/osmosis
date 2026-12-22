@@ -10,6 +10,7 @@ using Windows.ApplicationModel;
 using Windows.Devices.Input;
 using Windows.Graphics.Display;
 using Windows.Storage;
+using Windows.Storage.Pickers;
 using Windows.UI.Core;
 using Windows.UI.Input;
 using Windows.UI.ViewManagement;
@@ -37,6 +38,16 @@ namespace OsmosisView.Test {
             public IntPtr text2;
             public IntPtr field;
         }
+        [StructLayout(LayoutKind.Sequential)]
+        struct LwField {
+            public int kind;
+            public IntPtr text;
+            public int selectionStart, selectionEnd;
+            public int x, y, width, height;
+            public int enterAction;
+            public int maxLength;
+            public uint sequence;
+        }
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void LwEventCallback(IntPtr context, IntPtr view, IntPtr ev);
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern int lw_init(ref Config config);
@@ -52,12 +63,18 @@ namespace OsmosisView.Test {
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_input_tap(IntPtr view, float x, float y, ulong timestampUs);
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_input_double_tap(IntPtr view, float x, float y);
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_input_long_press(IntPtr view, float x, float y);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)] static extern void lw_text_edit(IntPtr view, uint sequence, int start, int end, string text, int selectionStart, int selectionEnd);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_text_enter(IntPtr view);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_text_blur(IntPtr view);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_file_chooser_reply(IntPtr view, int id, IntPtr paths, int count);
 
         const int LW_PHASE_BEGIN = 1;
         const int LW_PHASE_UPDATE = 2;
         const int LW_PHASE_END = 3;
         const int LW_PHASE_CANCEL = 4;
-        const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+        const string MobileUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+        const string DesktopUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
+        const string UserAgent = MobileUserAgent;
 
         struct TouchState {
             public float X, Y;
@@ -67,6 +84,16 @@ namespace OsmosisView.Test {
         IntPtr view;
         LwEventCallback callback;
         readonly ConcurrentQueue<string> pending = new ConcurrentQueue<string>();
+        readonly ConcurrentQueue<Action> uiActions = new ConcurrentQueue<Action>();
+        bool engineFieldFocused;
+        bool updatingInput;
+        bool suppressBlurNotify;
+        int currentFieldKind;
+        int currentEnterAction;
+        string uiText = "";
+        uint inputSequence;
+        DateTime scrollIntoViewUntil = DateTime.MinValue;
+        DateTime nextScrollAt = DateTime.MinValue;
         volatile bool loadFinished;
         volatile bool scriptRequested;
         volatile bool themeScriptAtCommit;
@@ -128,7 +155,295 @@ namespace OsmosisView.Test {
                 }
                 if (ev.type == 4 && ev.number == 3) loadFinished = true;
                 if (ev.type == 4 && ev.number == 4) loadFinished = true;
+                if (ev.type == 6 || ev.type == 7) {
+                    int kind = 0, selStart = 0, selEnd = 0, fx = 0, fy = 0, fw = 0, fh = 0, enterAction = 0, maxLength = 0;
+                    uint seq = 0;
+                    string ftext = "";
+                    if (ev.field != IntPtr.Zero) {
+                        var f = (LwField)Marshal.PtrToStructure(ev.field, typeof(LwField));
+                        kind = f.kind;
+                        ftext = f.text == IntPtr.Zero ? "" : Marshal.PtrToStringUni(f.text);
+                        selStart = f.selectionStart; selEnd = f.selectionEnd;
+                        fx = f.x; fy = f.y; fw = f.width; fh = f.height;
+                        enterAction = f.enterAction; maxLength = f.maxLength; seq = f.sequence;
+                    }
+                    int etype = ev.type;
+                    pending.Enqueue("FIELD " + (etype == 6 ? "FOCUS" : "UPDATE") + " kind=" + kind + " len=" + ftext.Length + " sel=" + selStart + "," + selEnd +
+                        " rect=" + fx + "," + fy + "," + fw + "," + fh + " enter=" + enterAction + " max=" + maxLength + " seq=" + seq);
+                    if (etype == 6) {
+                        uiActions.Enqueue(() => HandleFieldFocus(kind, ftext, selStart, selEnd, enterAction, maxLength, fx, fy, fw, fh));
+                    } else {
+                        uiActions.Enqueue(() => HandleFieldUpdate(kind, ftext, selStart, selEnd, enterAction, maxLength, seq));
+                    }
+                } else if (ev.type == 9) {
+                    int chooserId = ev.id;
+                    string accept = text;
+                    bool multipleFiles = ev.number == 1;
+                    pending.Enqueue("FILE_CHOOSER id=" + chooserId + " accept=[" + accept + "] multiple=" + multipleFiles);
+                    uiActions.Enqueue(() => { var t = HandleFileChooserAsync(chooserId, accept, multipleFiles); });
+                }
             } catch (Exception ex) { pending.Enqueue("callback error " + ex.Message); }
+        }
+
+        static InputScope MakeInputScope(int kind) {
+            InputScopeNameValue value = InputScopeNameValue.Default;
+            switch (kind) {
+                case 2: value = InputScopeNameValue.Url; break;
+                case 3: value = InputScopeNameValue.EmailSmtpAddress; break;
+                case 4: value = InputScopeNameValue.Number; break;
+                case 5: value = InputScopeNameValue.TelephoneNumber; break;
+                case 6: value = InputScopeNameValue.Password; break;
+                case 7: value = InputScopeNameValue.Search; break;
+            }
+            var scope = new InputScope();
+            scope.Names.Add(new InputScopeName(value));
+            return scope;
+        }
+
+        void HandleFieldFocus(int kind, string text, int selStart, int selEnd, int enterAction, int maxLength, int x, int y, int width, int height) {
+            if (view == IntPtr.Zero) return;
+            currentFieldKind = kind;
+            currentEnterAction = enterAction;
+            if (kind == 0) {
+                engineFieldFocused = false;
+                suppressBlurNotify = true;
+                try {
+                    if (HiddenInput.FocusState != FocusState.Unfocused) {
+                        HiddenInput.IsEnabled = false;
+                        HiddenInput.IsEnabled = true;
+                    }
+                } catch { }
+                suppressBlurNotify = false;
+                pending.Enqueue("field blur: keyboard hidden");
+                return;
+            }
+            engineFieldFocused = true;
+            updatingInput = true;
+            try {
+                HiddenInput.MaxLength = maxLength > 0 ? maxLength : 0;
+                HiddenInput.InputScope = MakeInputScope(kind);
+                string value = text ?? "";
+                if (HiddenInput.Text != value) HiddenInput.Text = value;
+                int len = HiddenInput.Text.Length;
+                int s = Math.Max(0, Math.Min(selStart, len));
+                int e = Math.Max(s, Math.Min(selEnd, len));
+                HiddenInput.SelectionStart = s;
+                HiddenInput.SelectionLength = e - s;
+            } catch (Exception ex) { pending.Enqueue("field focus setup error " + ex.Message); }
+            finally { updatingInput = false; }
+            uiText = HiddenInput.Text ?? "";
+            suppressBlurNotify = true;
+            try { HiddenInput.Focus(FocusState.Programmatic); }
+            catch (Exception ex) { pending.Enqueue("keyboard focus error " + ex.Message); }
+            suppressBlurNotify = false;
+            DateTime now = DateTime.UtcNow;
+            scrollIntoViewUntil = now.AddMilliseconds(1200);
+            nextScrollAt = now;
+            pending.Enqueue("field focus applied kind=" + kind + " len=" + uiText.Length + " rect=" + x + "," + y + "," + width + "," + height +
+                " enter=" + enterAction + " inputScope=" + HiddenInput.InputScope.Names[0].Name + " focusState=" + HiddenInput.FocusState);
+        }
+
+        void HandleFieldUpdate(int kind, string text, int selStart, int selEnd, int enterAction, int maxLength, uint sequence) {
+            if (!engineFieldFocused) return;
+            pending.Enqueue("field update localSeq=" + inputSequence + " pageSeq=" + sequence + " inputLen=" + uiText.Length + " pageLen=" + text.Length);
+            if (sequence < inputSequence) return;
+            updatingInput = true;
+            try {
+                HiddenInput.MaxLength = maxLength > 0 ? maxLength : 0;
+                string value = text ?? "";
+                if (HiddenInput.Text != value) HiddenInput.Text = value;
+                int len = HiddenInput.Text.Length;
+                int s = Math.Max(0, Math.Min(selStart, len));
+                int e = Math.Max(s, Math.Min(selEnd, len));
+                HiddenInput.SelectionStart = s;
+                HiddenInput.SelectionLength = e - s;
+            } catch (Exception ex) { pending.Enqueue("field update sync error " + ex.Message); }
+            finally { updatingInput = false; }
+            uiText = HiddenInput.Text ?? "";
+        }
+
+        void HiddenInputTextChanged(object sender, TextChangedEventArgs e) {
+            if (updatingInput || !engineFieldFocused || view == IntPtr.Zero) return;
+            string newText = HiddenInput.Text ?? "";
+            string oldText = uiText ?? "";
+            if (newText == oldText) return;
+            int p = 0;
+            while (p < oldText.Length && p < newText.Length && oldText[p] == newText[p]) p++;
+            int s = 0;
+            while (s < oldText.Length - p && s < newText.Length - p && oldText[oldText.Length - 1 - s] == newText[newText.Length - 1 - s]) s++;
+            string inserted = newText.Substring(p, newText.Length - p - s);
+            int selStart = HiddenInput.SelectionStart;
+            int selLen = HiddenInput.SelectionLength;
+            uint seq = ++inputSequence;
+            uiText = newText;
+            try {
+                lw_text_edit(view, seq, p, oldText.Length - s, inserted, selStart, selStart + selLen);
+                pending.Enqueue("text edit seq=" + seq + " replace=" + p + ".." + (oldText.Length - s) + " ins=" + inserted.Length + " len=" + newText.Length);
+            } catch (Exception ex) { pending.Enqueue("text edit error " + ex.Message); }
+        }
+
+        void HiddenInputKeyDown(object sender, KeyRoutedEventArgs e) {
+            if (e.Key != Windows.System.VirtualKey.Enter || !engineFieldFocused || view == IntPtr.Zero) return;
+            if (currentFieldKind != 8 || currentEnterAction != 0) {
+                e.Handled = true;
+                try { lw_text_enter(view); } catch (Exception ex) { pending.Enqueue("text enter error " + ex.Message); }
+                pending.Enqueue("text enter sent kind=" + currentFieldKind + " action=" + currentEnterAction);
+            }
+        }
+
+        void HiddenInputLostFocus(object sender, RoutedEventArgs e) {
+            if (updatingInput || suppressBlurNotify || !engineFieldFocused) return;
+            engineFieldFocused = false;
+            if (view != IntPtr.Zero) {
+                try { lw_text_blur(view); } catch (Exception ex) { pending.Enqueue("text blur error " + ex.Message); }
+            }
+            pending.Enqueue("hidden input lost focus: lw_text_blur");
+        }
+
+        void ReplyFileChooser(int id, IList<string> paths) {
+            if (view == IntPtr.Zero) return;
+            int count = paths == null ? 0 : paths.Count;
+            if (count == 0) {
+                try { lw_file_chooser_reply(view, id, IntPtr.Zero, 0); } catch (Exception ex) { pending.Enqueue("file chooser reply error " + ex.Message); }
+                return;
+            }
+            IntPtr array = Marshal.AllocHGlobal(IntPtr.Size * count);
+            var strings = new IntPtr[count];
+            try {
+                for (int i = 0; i < count; i++) {
+                    strings[i] = Marshal.StringToHGlobalUni(paths[i]);
+                    Marshal.WriteIntPtr(array, i * IntPtr.Size, strings[i]);
+                }
+                lw_file_chooser_reply(view, id, array, count);
+            } catch (Exception ex) { pending.Enqueue("file chooser reply error " + ex.Message); }
+            finally {
+                for (int i = 0; i < count; i++) if (strings[i] != IntPtr.Zero) Marshal.FreeHGlobal(strings[i]);
+                Marshal.FreeHGlobal(array);
+            }
+        }
+
+        static readonly Dictionary<string, string[]> MimeExtensions = new Dictionary<string, string[]> {
+            { "image/jpeg", new[] { ".jpg", ".jpeg" } },
+            { "image/jpg", new[] { ".jpg", ".jpeg" } },
+            { "image/png", new[] { ".png" } },
+            { "image/gif", new[] { ".gif" } },
+            { "image/webp", new[] { ".webp" } },
+            { "image/bmp", new[] { ".bmp" } },
+            { "image/tiff", new[] { ".tif", ".tiff" } },
+            { "image/heic", new[] { ".heic" } },
+            { "image/heif", new[] { ".heif" } },
+            { "image/avif", new[] { ".avif" } },
+            { "image/svg+xml", new[] { ".svg" } },
+            { "video/mp4", new[] { ".mp4", ".m4v" } },
+            { "video/quicktime", new[] { ".mov" } },
+            { "video/x-msvideo", new[] { ".avi" } },
+            { "video/x-matroska", new[] { ".mkv" } },
+            { "video/webm", new[] { ".webm" } },
+            { "video/3gpp", new[] { ".3gp" } },
+            { "audio/mpeg", new[] { ".mp3" } },
+            { "audio/mp4", new[] { ".m4a", ".aac" } },
+            { "audio/wav", new[] { ".wav" } },
+            { "audio/x-wav", new[] { ".wav" } },
+            { "audio/ogg", new[] { ".ogg" } },
+            { "audio/flac", new[] { ".flac" } },
+            { "application/pdf", new[] { ".pdf" } },
+            { "application/zip", new[] { ".zip" } },
+            { "text/plain", new[] { ".txt" } },
+            { "text/csv", new[] { ".csv" } },
+            { "text/html", new[] { ".html", ".htm" } },
+            { "application/json", new[] { ".json" } }
+        };
+
+        static List<string> BuildExtensions(string accept, out bool hasImages, out bool hasVideos, out bool wildcard) {
+            var result = new List<string>();
+            var seen = new HashSet<string>();
+            hasImages = false; hasVideos = false; wildcard = false;
+            Action<string> add = ext => {
+                if (string.IsNullOrEmpty(ext)) return;
+                if (!ext.StartsWith(".")) ext = "." + ext;
+                ext = ext.ToLowerInvariant();
+                if (seen.Add(ext)) result.Add(ext);
+            };
+            string[] tokens = (accept ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string raw in tokens) {
+                string t = raw.Trim().ToLowerInvariant();
+                if (t.Length == 0) continue;
+                if (t == "*" || t == "*/*") { wildcard = true; continue; }
+                if (t.StartsWith(".")) { add(t); if (t == ".heic" || t == ".heif") hasImages = true; continue; }
+                if (t.StartsWith("image/")) {
+                    hasImages = true;
+                    if (t == "image/*") { add(".jpg"); add(".jpeg"); add(".png"); add(".gif"); add(".webp"); add(".bmp"); add(".tif"); add(".tiff"); add(".heic"); add(".heif"); add(".avif"); }
+                    else { string[] exts; if (MimeExtensions.TryGetValue(t, out exts)) foreach (var ext in exts) add(ext); }
+                    continue;
+                }
+                if (t.StartsWith("video/")) {
+                    hasVideos = true;
+                    if (t == "video/*") { add(".mp4"); add(".m4v"); add(".mov"); add(".avi"); add(".mkv"); add(".wmv"); add(".webm"); add(".3gp"); }
+                    else { string[] exts; if (MimeExtensions.TryGetValue(t, out exts)) foreach (var ext in exts) add(ext); }
+                    continue;
+                }
+                if (t.StartsWith("audio/")) {
+                    if (t == "audio/*") { add(".mp3"); add(".wav"); add(".m4a"); add(".aac"); add(".wma"); add(".ogg"); add(".flac"); }
+                    else { string[] exts; if (MimeExtensions.TryGetValue(t, out exts)) foreach (var ext in exts) add(ext); }
+                    continue;
+                }
+                if (t.StartsWith("text/")) {
+                    if (t == "text/*") { add(".txt"); add(".csv"); add(".html"); add(".htm"); add(".css"); add(".js"); add(".json"); add(".xml"); add(".md"); }
+                    else { string[] exts; if (MimeExtensions.TryGetValue(t, out exts)) foreach (var ext in exts) add(ext); }
+                    continue;
+                }
+                string[] mapped;
+                if (MimeExtensions.TryGetValue(t, out mapped)) foreach (var ext in mapped) add(ext);
+            }
+            if (result.Count == 0) wildcard = true;
+            return result;
+        }
+
+        async Task HandleFileChooserAsync(int id, string accept, bool multiple) {
+            try {
+                bool hasImages, hasVideos, wildcard;
+                var extensions = BuildExtensions(accept, out hasImages, out hasVideos, out wildcard);
+                var picker = new FileOpenPicker();
+                if (hasImages) picker.SuggestedStartLocation = PickerLocationId.PicturesLibrary;
+                else if (hasVideos) picker.SuggestedStartLocation = PickerLocationId.VideosLibrary;
+                else picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+                if (wildcard) {
+                    picker.FileTypeFilter.Add("*");
+                } else {
+                    foreach (var ext in extensions) {
+                        try { picker.FileTypeFilter.Add(ext); } catch { }
+                    }
+                }
+                if (picker.FileTypeFilter.Count == 0) picker.FileTypeFilter.Add("*");
+                await WriteLog("file picker opening id=" + id + " extensions=" + (wildcard ? "*" : string.Join(",", extensions.ToArray())) + " multiple=" + multiple);
+                var files = new List<StorageFile>();
+                if (multiple) {
+                    var picked = await picker.PickMultipleFilesAsync();
+                    if (picked != null) files.AddRange(picked);
+                } else {
+                    var picked = await picker.PickSingleFileAsync();
+                    if (picked != null) files.Add(picked);
+                }
+                if (files.Count == 0) {
+                    ReplyFileChooser(id, null);
+                    await WriteLog("file picker cancelled id=" + id);
+                    return;
+                }
+                var pickedFolder = await ApplicationData.Current.LocalFolder.CreateFolderAsync("picked", CreationCollisionOption.OpenIfExists);
+                var paths = new List<string>();
+                foreach (var file in files) {
+                    try {
+                        string name = string.IsNullOrEmpty(file.Name) ? "picked" : file.Name;
+                        var dest = await file.CopyAsync(pickedFolder, name, NameCollisionOption.GenerateUniqueName);
+                        paths.Add(dest.Path);
+                    } catch (Exception ex) { await WriteLog("file picker copy error " + ex.Message); }
+                }
+                ReplyFileChooser(id, paths);
+                await WriteLog("file picker replied id=" + id + " count=" + paths.Count + (paths.Count > 0 ? " first=" + paths[0] : ""));
+            } catch (Exception ex) {
+                await WriteLog("file picker error id=" + id + ": " + ex);
+                ReplyFileChooser(id, null);
+            }
         }
 
         string DetectTheme(out bool dark) {
@@ -242,6 +557,18 @@ namespace OsmosisView.Test {
 ".Replace("__CSSWIDTH__", cssWidth.ToString());
         }
 
+        const string ScrollActiveScript = @"
+(function(){
+  try {
+    var e = document.activeElement;
+    if (!e || e === document.body || e === document.documentElement) return 'noactive';
+    try { e.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+    catch (x) { try { e.scrollIntoView(true); } catch (y) {} }
+    return 'scrolled';
+  } catch (err) { return 'err'; }
+})()
+";
+
         const string DiagnosticScript = @"
 (function(){
   function mm(q){ try { return window.matchMedia(q).matches; } catch(e){ return 'err'; } }
@@ -282,6 +609,21 @@ namespace OsmosisView.Test {
         }
 
         async void TimerTick(object sender, object e) {
+            Action action;
+            while (uiActions.TryDequeue(out action)) {
+                try { action(); } catch (Exception ex) { pending.Enqueue("ui action error " + ex); }
+            }
+            if (scrollIntoViewUntil != DateTime.MinValue && view != IntPtr.Zero) {
+                DateTime now = DateTime.UtcNow;
+                if (now >= scrollIntoViewUntil) {
+                    scrollIntoViewUntil = DateTime.MinValue;
+                } else if (now >= nextScrollAt) {
+                    nextScrollAt = now.AddMilliseconds(350);
+                    try {
+                        lw_view_run_script(view, 10, ScrollActiveScript);
+                    } catch { }
+                }
+            }
             string line;
             while (pending.TryDequeue(out line)) await WriteLog(line);
             if ((DateTime.UtcNow - lastThemeCheck).TotalMilliseconds >= 1500) {
@@ -488,6 +830,7 @@ namespace OsmosisView.Test {
                 ulong ts = pt.Timestamp;
                 float x = ScaleCoordX(pt), y = ScaleCoordY(pt);
                 lock (inputLock) {
+                    if (!touches.ContainsKey(id)) return;
                     touches.Remove(id);
                     lw_input_touch(view, (int)id, LW_PHASE_CANCEL, x, y, ts);
                     if (zoomActive) {
@@ -555,9 +898,32 @@ namespace OsmosisView.Test {
 
         async void SurfaceLoaded(object sender, RoutedEventArgs e) {
             try {
-                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
                 timer.Tick += TimerTick;
                 timer.Start();
+                try {
+                    var inputPane = InputPane.GetForCurrentView();
+                    inputPane.Showing += (s, a) => {
+                        pending.Enqueue("keyboard showing occludedRect=" + a.OccludedRect);
+                        DateTime now = DateTime.UtcNow;
+                        scrollIntoViewUntil = now.AddMilliseconds(1000);
+                        nextScrollAt = now;
+                    };
+                    inputPane.Hiding += (s, a) => {
+                        pending.Enqueue("keyboard hiding");
+                        if (engineFieldFocused && view != IntPtr.Zero) {
+                            engineFieldFocused = false;
+                            suppressBlurNotify = true;
+                            try {
+                                HiddenInput.IsEnabled = false;
+                                HiddenInput.IsEnabled = true;
+                            } catch { }
+                            suppressBlurNotify = false;
+                            try { lw_text_blur(view); } catch { }
+                            pending.Enqueue("keyboard dismissed: lw_text_blur sent");
+                        }
+                    };
+                } catch (Exception ex) { pending.Enqueue("inputPane attach error " + ex.Message); }
                 await WriteLog("surface loaded");
                 bool dark;
                 string themeInfo = DetectTheme(out dark);
@@ -599,6 +965,23 @@ namespace OsmosisView.Test {
                 lw_view_set_visible(view, 1);
                 lw_view_load_url(view, "https://www.google.com/");
                 await WriteLog("Engine initialised; test page requested.");
+                try {
+                    string kbMarker = System.IO.Path.Combine(ApplicationData.Current.LocalFolder.Path, "kbtest.done");
+                    if (!System.IO.File.Exists(kbMarker)) {
+                        System.IO.File.WriteAllText(kbMarker, "1");
+                        await Task.Delay(800);
+                        suppressBlurNotify = true;
+                        bool focused = HiddenInput.Focus(FocusState.Programmatic);
+                        await WriteLog("KBTEST focusResult=" + focused + " state=" + HiddenInput.FocusState);
+                        await Task.Delay(1500);
+                        bool visible = false;
+                        try { visible = InputPane.GetForCurrentView().Visible; } catch (Exception ex) { await WriteLog("KBTEST visible error " + ex.Message); }
+                        await WriteLog("KBTEST inputPaneVisible=" + visible);
+                        try { HiddenInput.IsEnabled = false; HiddenInput.IsEnabled = true; } catch { }
+                        suppressBlurNotify = false;
+                        await WriteLog("KBTEST done state=" + HiddenInput.FocusState);
+                    }
+                } catch (Exception ex) { await WriteLog("KBTEST error " + ex); }
             } catch (Exception ex) { Status.Text = "Initialisation error: " + ex; Status.Visibility = Visibility.Visible; await WriteLog("Initialisation error: " + ex); }
         }
 

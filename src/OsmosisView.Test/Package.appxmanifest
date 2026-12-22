@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest" IgnorableNamespaces="uap mp">
-  <Identity Name="OsmosisView.Test" Publisher="CN=OsmosisView Development" Version="0.1.0.18" ProcessorArchitecture="arm" />
+  <Identity Name="OsmosisView.Test" Publisher="CN=OsmosisView Development" Version="0.1.0.19" ProcessorArchitecture="arm" />
   <mp:PhoneIdentity PhoneProductId="4ccaa2e7-eabc-491b-9c1d-69e67795b001" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties><DisplayName>OsmosisView Test</DisplayName><PublisherDisplayName>OsmosisView</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
   <Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.14393.0" MaxVersionTested="10.0.14393.0"/><PackageDependency Name="Microsoft.VCLibs.140.00" Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US" MinVersion="14.0.24123.0" /><PackageDependency Name="OsmosisView.Runtime" Publisher="CN=OsmosisView Development" MinVersion="0.1.0.1" /></Dependencies>
