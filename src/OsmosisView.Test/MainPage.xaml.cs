@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Windows.ApplicationModel;
 using Windows.Storage;
 using Windows.UI.Core;
@@ -25,26 +26,42 @@ namespace OsmosisView.Test {
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)] static extern void lw_view_load_url(IntPtr view, string url);
         IntPtr view;
         public MainPage() { InitializeComponent(); }
-        void Log(string text) { System.Diagnostics.Debug.WriteLine(text); Status.Text = text; }
+        async Task Log(string text) {
+            System.Diagnostics.Debug.WriteLine(text);
+            Status.Text = text;
+            try {
+                var file = await ApplicationData.Current.LocalFolder.CreateFileAsync("log.txt", CreationCollisionOption.OpenIfExists);
+                await FileIO.AppendTextAsync(file, "[" + DateTime.UtcNow.ToString("O") + "] " + text + "\r\n");
+            } catch { }
+        }
         async void SurfaceLoaded(object sender, RoutedEventArgs e) {
             try {
+                await Log("surface loaded");
                 var runtime = Package.Current.Dependencies.FirstOrDefault(p => p.Id.Name == "OsmosisView.Runtime");
                 if (runtime == null) throw new Exception("OsmosisView.Runtime missing from package graph");
+                await Log("runtime=" + runtime.Id.FullName + " path=" + runtime.InstalledLocation.Path);
                 var local = ApplicationData.Current.LocalFolder;
                 var cache = await local.CreateFolderAsync("cache", CreationCollisionOption.OpenIfExists);
                 var config = new Config { resources = runtime.InstalledLocation.Path, data = local.Path, cache = cache.Path, memoryLimit = Windows.System.MemoryManager.AppMemoryUsageLimit };
+                await Log("calling lw_init resources=" + config.resources + " data=" + config.data + " cache=" + config.cache + " mem=" + config.memoryLimit);
                 int code = lw_init(ref config);
+                await Log("lw_init returned " + code);
                 if (code != 0) throw new Exception("lw_init returned " + code);
+                int w = Math.Max(1, (int)Surface.ActualWidth), h = Math.Max(1, (int)Surface.ActualHeight);
                 IntPtr panel = Marshal.GetIUnknownForObject(Surface);
-                try { view = lw_view_create(panel, Math.Max(1, (int)Surface.ActualWidth), Math.Max(1, (int)Surface.ActualHeight), 1.0f); }
-                finally { Marshal.Release(panel); }
+                try {
+                    await Log("calling lw_view_create size=" + w + "x" + h);
+                    view = lw_view_create(panel, w, h, 1.0f);
+                } finally { Marshal.Release(panel); }
+                await Log("lw_view_create returned 0x" + view.ToInt64().ToString("X"));
                 if (view == IntPtr.Zero) throw new Exception("lw_view_create returned null");
                 lw_view_load_url(view, "data:text/html,%3Chtml%3E%3Cbody%3E%3Ch1%3EOsmosisView%3C%2Fh1%3E%3Cp%20id%3D%27result%27%3EJavaScript%20pending%3C%2Fp%3E%3Cscript%3Edocument.getElementById(%27result%27).textContent%3D%27JavaScript%20works%27%3B%3C%2Fscript%3E%3C%2Fbody%3E%3C%2Fhtml%3E");
-                Log("Engine initialised; test page requested.");
-            } catch (Exception ex) { Log("Initialisation error: " + ex); }
+                await Log("Engine initialised; test page requested.");
+            } catch (Exception ex) { await Log("Initialisation error: " + ex); }
         }
-        void SurfaceSizeChanged(object sender, SizeChangedEventArgs e) {
+        async void SurfaceSizeChanged(object sender, SizeChangedEventArgs e) {
             if (view != IntPtr.Zero) lw_view_resize(view, Math.Max(1, (int)e.NewSize.Width), Math.Max(1, (int)e.NewSize.Height));
+            await Log("surface resized " + e.NewSize.Width + "x" + e.NewSize.Height + " view=" + (view != IntPtr.Zero));
         }
     }
 }

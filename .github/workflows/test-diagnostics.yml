@@ -1,0 +1,44 @@
+name: Build diagnostic test app
+on:
+  push:
+    branches: [source-build]
+    paths: [.github/workflows/test-diagnostics.yml, src/OsmosisView.Test/**]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: microsoft/setup-msbuild@v2
+      - name: Build, pack and sign diagnostic test app
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'diagtest'
+          $pkgs = Join-Path $root 'pkgs'
+          New-Item -ItemType Directory -Force $pkgs, "$root\dist" | Out-Null
+          msbuild src/OsmosisView.Test/OsmosisView.Test.csproj /restore /p:Configuration=Release /p:Platform=ARM /p:AppxBundle=Never /p:UapAppxPackageBuildMode=SideloadOnly /p:AppxPackageSigningEnabled=false /p:AppxPackageDir="$pkgs\" /m
+          if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
+          $app = @(Get-ChildItem $pkgs -Recurse -Filter 'OsmosisView.Test*.appx' | Where-Object { $_.Name -notmatch 'vclibs|net.native' })
+          if ($app.Count -ne 1) { throw "Expected one test APPX, found $($app.Count)" }
+          $sdk = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1).DirectoryName
+          $sign = Join-Path $sdk 'signtool.exe'
+          Copy-Item $app[0].FullName "$root\dist\OsmosisView.Test.appx"
+          $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=OsmosisView Development' -KeyUsage DigitalSignature -KeyExportPolicy NonExportable -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
+          try {
+            & $sign sign /fd SHA256 /sha1 $cert.Thumbprint "$root\dist\OsmosisView.Test.appx"
+            if ($LASTEXITCODE -ne 0) { throw 'sign failed' }
+            & $sign verify /pa "$root\dist\OsmosisView.Test.appx"
+            if ($LASTEXITCODE -ne 0) { throw 'verify failed' }
+          } finally {
+            Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TestDiagnostics
+          path: ${{ runner.temp }}/diagtest/dist
+          if-no-files-found: error
+          retention-days: 3
