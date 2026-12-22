@@ -123,7 +123,12 @@ namespace OsmosisView.Test {
         Timer longPressTimer;
         DateTime lastThemeCheck = DateTime.MinValue;
 
-        public MainPage() { InitializeComponent(); }
+        public MainPage() {
+            InitializeComponent();
+            HiddenInput.TextChanged += HiddenInputTextChanged;
+            HiddenInput.LostFocus += HiddenInputLostFocus;
+            HiddenInput.KeyDown += HiddenInputKeyDown;
+        }
 
         readonly object logLock = new object();
         System.Threading.Tasks.Task WriteLog(string text) {
