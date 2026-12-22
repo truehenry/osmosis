@@ -12,6 +12,7 @@ with zipfile.ZipFile(bundle / 'OsmosisView.Runtime.appx') as z:
     m = ET.fromstring(z.read('AppxManifest.xml'))
     ident = m.find('f:Identity', ns)
     assert ident.get('Name') == 'OsmosisView.Runtime' and ident.get('ProcessorArchitecture') == 'arm'
+    assert ident.get('Version') == '0.1.0.1', ident.get('Version')
     assert m.findtext('f:Properties/f:Framework', namespaces=ns) == 'true'
     assert not m.findall('f:Dependencies/f:PackageDependency', ns), 'Framework declares a package dependency'
     family = m.find('f:Dependencies/f:TargetDeviceFamily', ns)
@@ -44,7 +45,6 @@ with zipfile.ZipFile(bundle / 'OsmosisView.Test.appx') as z:
     ident = m.find('f:Identity', ns)
     assert ident.get('Name') == 'OsmosisView.Test' and ident.get('ProcessorArchitecture') == 'arm'
     deps = {x.get('Name'): x for x in m.findall('f:Dependencies/f:PackageDependency', ns)}
-    assert ident.get('Version') == '0.1.0.1'
     assert deps['OsmosisView.Runtime'].get('MinVersion') == '0.1.0.1'
     assert deps['Microsoft.VCLibs.140.00'].get('MinVersion') == '14.0.24123.0'
     assert deps['Microsoft.VCLibs.140.00'].get('Publisher') == 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
