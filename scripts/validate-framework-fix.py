@@ -44,7 +44,8 @@ with zipfile.ZipFile(bundle / 'OsmosisView.Test.appx') as z:
     ident = m.find('f:Identity', ns)
     assert ident.get('Name') == 'OsmosisView.Test' and ident.get('ProcessorArchitecture') == 'arm'
     deps = {x.get('Name'): x for x in m.findall('f:Dependencies/f:PackageDependency', ns)}
-    assert deps['OsmosisView.Runtime'].get('MinVersion') == '0.1.0.0'
+    assert ident.get('Version') == '0.1.0.1'
+    assert deps['OsmosisView.Runtime'].get('MinVersion') == '0.1.0.1'
     assert deps['Microsoft.VCLibs.140.00'].get('MinVersion') == '14.0.24123.0'
     assert deps['Microsoft.VCLibs.140.00'].get('Publisher') == 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
     assert 'AppxSignature.p7x' in z.namelist()

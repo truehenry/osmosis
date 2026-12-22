@@ -67,6 +67,7 @@ Copy-Item $ShimPath "$rt/OsmosisShim.dll" -Force
 Native 'Patch webkit SHGetFolderPathW import' $python @('scripts/patch-webkit-imports.py',"$rt/webkit.dll","$rt/webkit.dll.patched") 180
 Move-Item "$rt/webkit.dll.patched" "$rt/webkit.dll" -Force
 [xml]$manifest = Get-Content "$rt/AppxManifest.xml" -Raw
+$manifest.Package.Identity.Version = '0.1.0.1'
 $ns = [System.Xml.XmlNamespaceManager]::new($manifest.NameTable)
 $ns.AddNamespace('f','http://schemas.microsoft.com/appx/manifest/foundation/windows10')
 $dependency = $manifest.SelectSingleNode('/f:Package/f:Dependencies/f:PackageDependency[@Name="Microsoft.VCLibs.140.00"]',$ns)
@@ -81,6 +82,9 @@ $testNs.AddNamespace('f','http://schemas.microsoft.com/appx/manifest/foundation/
 $testVC = $testManifest.SelectSingleNode('/f:Package/f:Dependencies/f:PackageDependency[@Name="Microsoft.VCLibs.140.00"]',$testNs)
 if (!$testVC) { throw 'Test app VC++ dependency is missing' }
 $testVC.SetAttribute('MinVersion','14.0.24123.0')
+$testRuntime = $testManifest.SelectSingleNode('/f:Package/f:Dependencies/f:PackageDependency[@Name="OsmosisView.Runtime"]',$testNs)
+if (!$testRuntime) { throw 'Test app Runtime dependency is missing' }
+$testRuntime.SetAttribute('MinVersion','0.1.0.1')
 $testManifest.Save("$testDir/AppxManifest.xml")
 foreach ($name in @('OsmosisView.Runtime','OsmosisView.Test')) {
     Remove-Item "$bundle/$name.appx" -Force
