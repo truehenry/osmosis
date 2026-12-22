@@ -2,7 +2,7 @@ name: Package framework dependency fix
 on:
   push:
     branches: [source-build]
-    paths: [.github/workflows/framework-fix.yml]
+    paths: [.github/workflows/framework-fix.yml, scripts/**, src/OsmosisShim/**]
 permissions:
   contents: read
   actions: read
