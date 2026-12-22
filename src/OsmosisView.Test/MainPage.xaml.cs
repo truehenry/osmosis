@@ -104,7 +104,7 @@ namespace OsmosisView.Test {
                 await WriteLog("lw_view_create returned 0x" + view.ToInt64().ToString("X"));
                 if (view == IntPtr.Zero) throw new Exception("lw_view_create returned null");
                 lw_view_set_visible(view, 1);
-                lw_view_load_url(view, "http://192.168.1.100:8765/test.html");
+                lw_view_load_url(view, "https://www.google.com/");
                 Status.Text = "Engine initialised; test page requested.";
                 await WriteLog("Engine initialised; test page requested.");
             } catch (Exception ex) { Status.Text = "Initialisation error: " + ex; await WriteLog("Initialisation error: " + ex); }
