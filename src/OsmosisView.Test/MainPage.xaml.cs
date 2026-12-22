@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
@@ -93,12 +93,16 @@ namespace OsmosisView.Test {
 
         public MainPage() { InitializeComponent(); }
 
-        async Task WriteLog(string text) {
+        readonly object logLock = new object();
+        System.Threading.Tasks.Task WriteLog(string text) {
             System.Diagnostics.Debug.WriteLine(text);
             try {
-                var file = await ApplicationData.Current.LocalFolder.CreateFileAsync("log.txt", CreationCollisionOption.OpenIfExists);
-                await FileIO.AppendTextAsync(file, "[" + DateTime.UtcNow.ToString("O") + "] " + text + "\r\n");
+                lock (logLock) {
+                    string path = System.IO.Path.Combine(ApplicationData.Current.LocalFolder.Path, "log.txt");
+                    System.IO.File.AppendAllText(path, "[" + DateTime.UtcNow.ToString("O") + "] " + text + "\r\n");
+                }
             } catch { }
+            return System.Threading.Tasks.Task.FromResult(true);
         }
 
         void OnEngineEvent(IntPtr context, IntPtr viewPtr, IntPtr evPtr) {
