@@ -15,6 +15,7 @@ using Windows.UI.Input;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Input;
 
 namespace OsmosisView.Test {
     public sealed partial class MainPage : Page {
