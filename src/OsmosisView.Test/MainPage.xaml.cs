@@ -50,6 +50,7 @@ namespace OsmosisView.Test {
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_input_pan(IntPtr view, int phase, float x, float y, float dx, float dy, ulong timestampUs);
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_input_zoom(IntPtr view, int phase, float scale, float centerX, float centerY);
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_input_tap(IntPtr view, float x, float y, ulong timestampUs);
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_input_double_tap(IntPtr view, float x, float y);
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] static extern void lw_input_long_press(IntPtr view, float x, float y);
 
         const int LW_PHASE_BEGIN = 1;
