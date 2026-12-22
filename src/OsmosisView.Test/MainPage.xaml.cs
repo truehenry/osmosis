@@ -340,10 +340,9 @@ namespace OsmosisView.Test {
         float ScaleCoordX(PointerPoint pt) { return (float)(pt.Position.X * displayScale); }
         float ScaleCoordY(PointerPoint pt) { return (float)(pt.Position.Y * displayScale); }
 
-        void InputPointerPressed(object sender, PointerEventArgs e) {
+        void InputPointerPressed(object sender, PointerPoint pt) {
             if (view == IntPtr.Zero) return;
             try {
-                var pt = e.CurrentPoint;
                 if (pt.PointerDevice.PointerDeviceType == PointerDeviceType.Mouse && !pt.Properties.IsLeftButtonPressed) return;
                 uint id = pt.PointerId;
                 ulong ts = pt.Timestamp;
@@ -393,10 +392,9 @@ namespace OsmosisView.Test {
             } catch (Exception ex) { pending.Enqueue("input press error " + ex.Message); }
         }
 
-        void InputPointerMoved(object sender, PointerEventArgs e) {
+        void InputPointerMoved(object sender, PointerPoint pt) {
             if (view == IntPtr.Zero) return;
             try {
-                var pt = e.CurrentPoint;
                 uint id = pt.PointerId;
                 ulong ts = pt.Timestamp;
                 float x = ScaleCoordX(pt), y = ScaleCoordY(pt);
@@ -434,10 +432,9 @@ namespace OsmosisView.Test {
             } catch (Exception ex) { pending.Enqueue("input move error " + ex.Message); }
         }
 
-        void InputPointerReleased(object sender, PointerEventArgs e) {
+        void InputPointerReleased(object sender, PointerPoint pt) {
             if (view == IntPtr.Zero) return;
             try {
-                var pt = e.CurrentPoint;
                 uint id = pt.PointerId;
                 ulong ts = pt.Timestamp;
                 float x = ScaleCoordX(pt), y = ScaleCoordY(pt);
@@ -472,10 +469,9 @@ namespace OsmosisView.Test {
             } catch (Exception ex) { pending.Enqueue("input release error " + ex.Message); }
         }
 
-        void InputPointerCanceled(object sender, PointerEventArgs e) {
+        void InputPointerCanceled(object sender, PointerPoint pt) {
             if (view == IntPtr.Zero) return;
             try {
-                var pt = e.CurrentPoint;
                 uint id = pt.PointerId;
                 ulong ts = pt.Timestamp;
                 float x = ScaleCoordX(pt), y = ScaleCoordY(pt);
@@ -513,24 +509,29 @@ namespace OsmosisView.Test {
             }
         }
 
+        void CiiPointerPressed(object sender, PointerEventArgs e) { InputPointerPressed(sender, e.CurrentPoint); }
+        void CiiPointerMoved(object sender, PointerEventArgs e) { InputPointerMoved(sender, e.CurrentPoint); }
+        void CiiPointerReleased(object sender, PointerEventArgs e) { InputPointerReleased(sender, e.CurrentPoint); }
+        void CiiPointerCanceled(object sender, PointerEventArgs e) { InputPointerCanceled(sender, e.CurrentPoint); }
+
         void XamlPointerPressed(object sender, PointerRoutedEventArgs e) {
             try { Surface.CapturePointer(e.Pointer); } catch { }
-            InputPointerPressed(sender, e);
+            InputPointerPressed(sender, e.GetCurrentPoint(Surface));
         }
-        void XamlPointerMoved(object sender, PointerRoutedEventArgs e) { InputPointerMoved(sender, e); }
+        void XamlPointerMoved(object sender, PointerRoutedEventArgs e) { InputPointerMoved(sender, e.GetCurrentPoint(Surface)); }
         void XamlPointerReleased(object sender, PointerRoutedEventArgs e) {
-            InputPointerReleased(sender, e);
+            InputPointerReleased(sender, e.GetCurrentPoint(Surface));
             try { Surface.ReleasePointerCapture(e.Pointer); } catch { }
         }
-        void XamlPointerCanceled(object sender, PointerRoutedEventArgs e) { InputPointerCanceled(sender, e); }
+        void XamlPointerCanceled(object sender, PointerRoutedEventArgs e) { InputPointerCanceled(sender, e.GetCurrentPoint(Surface)); }
 
         void AttachInput() {
             try {
                 input = Surface.CreateCoreIndependentInputSource(CoreInputDeviceTypes.Touch | CoreInputDeviceTypes.Mouse | CoreInputDeviceTypes.Pen);
-                input.PointerPressed += InputPointerPressed;
-                input.PointerMoved += InputPointerMoved;
-                input.PointerReleased += InputPointerReleased;
-                input.PointerCaptureLost += InputPointerCanceled;
+                input.PointerPressed += CiiPointerPressed;
+                input.PointerMoved += CiiPointerMoved;
+                input.PointerReleased += CiiPointerReleased;
+                input.PointerCaptureLost += CiiPointerCanceled;
                 pending.Enqueue("CoreIndependentInputSource attached");
             } catch (Exception ex) {
                 pending.Enqueue("CoreIndependentInputSource attach error: " + ex.Message);
