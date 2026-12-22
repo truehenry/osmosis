@@ -20,13 +20,9 @@ with zipfile.ZipFile(bundle / 'OsmosisView.Runtime.appx') as z:
         assert hashlib.sha256(z.read(name)).hexdigest() == hashes[name]['sha256'], name
     # webkit.dll is byte-identical except for the extended import directory
     # redirecting the one missing kernelbase export to OsmosisShim.dll.
-    import tempfile
     assert 'OsmosisShim.dll' in z.namelist()
-    with tempfile.TemporaryDirectory() as tmp:
-        for name in ('webkit.dll', 'OsmosisShim.dll'):
-            (Path(tmp) / name).write_bytes(z.read(name))
-        webkit = pefile.PE(str(Path(tmp) / 'webkit.dll'))
-        shim = pefile.PE(str(Path(tmp) / 'OsmosisShim.dll'))
+    webkit = pefile.PE(data=z.read('webkit.dll'))
+    shim = pefile.PE(data=z.read('OsmosisShim.dll'))
     assert webkit.FILE_HEADER.Machine == 0x1c4 and shim.FILE_HEADER.Machine == 0x1c4
     imports = {}
     for e in webkit.DIRECTORY_ENTRY_IMPORT:
