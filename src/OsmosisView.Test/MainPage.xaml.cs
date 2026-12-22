@@ -68,6 +68,7 @@ namespace OsmosisView.Test {
         volatile bool loadFinished;
         volatile bool scriptRequested;
         volatile bool themeScriptAtCommit;
+        volatile bool viewportScriptAtCommit;
         volatile float displayScale = 1.0f;
         volatile bool currentDark;
         volatile int lastThemeLogged = -1;
@@ -115,9 +116,11 @@ namespace OsmosisView.Test {
                     loadFinished = false;
                     scriptRequested = false;
                     themeScriptAtCommit = false;
+                    viewportScriptAtCommit = false;
                 }
                 if (ev.type == 4 && ev.number == 2) {
                     themeScriptAtCommit = true;
+                    viewportScriptAtCommit = true;
                 }
                 if (ev.type == 4 && ev.number == 3) loadFinished = true;
                 if (ev.type == 4 && ev.number == 4) loadFinished = true;
@@ -213,6 +216,25 @@ namespace OsmosisView.Test {
 ";
         }
 
+        const string ViewportScript = @"
+(function(){
+  try {
+    var head = document.head || document.documentElement;
+    if (!head) return 'nohead';
+    var m = document.querySelector('meta[name=viewport]');
+    if (!m) {
+      m = document.createElement('meta');
+      m.setAttribute('name', 'viewport');
+      head.appendChild(m);
+    }
+    if (!/width\s*=\s*device-width/i.test(m.getAttribute('content') || '')) {
+      m.setAttribute('content', 'width=device-width, initial-scale=1, minimum-scale=1');
+    }
+    return 'viewport=' + m.getAttribute('content');
+  } catch(e) { return 'err ' + e; }
+})()
+";
+
         const string DiagnosticScript = @"
 (function(){
   function mm(q){ try { return window.matchMedia(q).matches; } catch(e){ return 'err'; } }
@@ -268,9 +290,17 @@ namespace OsmosisView.Test {
                 themeScriptAtCommit = false;
                 SendThemeScript(5);
             }
+            if (viewportScriptAtCommit && !loadFinished && view != IntPtr.Zero) {
+                viewportScriptAtCommit = false;
+                try {
+                    lw_view_run_script(view, 8, ViewportScript);
+                    pending.Enqueue("viewport script sent");
+                } catch (Exception ex) { await WriteLog("viewport script error " + ex); }
+            }
             if (loadFinished && !scriptRequested && view != IntPtr.Zero) {
                 scriptRequested = true;
                 SendThemeScript(6);
+                lw_view_run_script(view, 8, ViewportScript);
                 try {
                     lw_view_run_script(view, 3, DiagnosticScript);
                     pending.Enqueue("requested diagnostic script result");
@@ -504,6 +534,7 @@ namespace OsmosisView.Test {
                     userAgent = UserAgent,
                     callback = Marshal.GetFunctionPointerForDelegate(callback), context = IntPtr.Zero
                 };
+                AttachInput();
                 await WriteLog("calling lw_init resources=" + config.resources + " data=" + config.data + " cache=" + config.cache + " mem=" + config.memoryLimit + " ua=" + config.userAgent);
                 int code = lw_init(ref config);
                 await WriteLog("lw_init returned " + code);
@@ -519,7 +550,6 @@ namespace OsmosisView.Test {
                 if (view == IntPtr.Zero) throw new Exception("lw_view_create returned null");
                 lw_view_set_user_agent(view, UserAgent);
                 lw_view_set_visible(view, 1);
-                AttachInput();
                 lw_view_load_url(view, "https://www.google.com/");
                 Status.Text = "Engine initialised; test page requested.";
                 await WriteLog("Engine initialised; test page requested.");
