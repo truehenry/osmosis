@@ -958,6 +958,28 @@ namespace OsmosisView.Test {
                 lw_view_set_visible(view, 1);
                 lw_view_load_url(view, "https://www.google.com/");
                 await WriteLog("Engine initialised; test page requested.");
+                try {
+                    string marker = System.IO.Path.Combine(ApplicationData.Current.LocalFolder.Path, "kbfield.done");
+                    if (!System.IO.File.Exists(marker)) {
+                        System.IO.File.WriteAllText(marker, "1");
+                        for (int i = 0; i < 60 && !loadFinished; i++) await Task.Delay(250);
+                        await WriteLog("KBTEST2 loaded=" + loadFinished);
+                        lw_view_run_script(view, 20, "(function(){var e=document.querySelector('textarea.gLFyf, textarea, input[type=search], input[type=text]'); if(!e) return 'nofield'; e.focus(); return 'focusRequested ' + e.tagName + ' ' + e.className;})()");
+                        await Task.Delay(1800);
+                        bool kb1 = false; try { kb1 = InputPane.GetForCurrentView().Visible; } catch { }
+                        await WriteLog("KBTEST2 afterPageFocus kb=" + kb1 + " engineFieldFocused=" + engineFieldFocused + " hiddenState=" + HiddenInput.FocusState);
+                        if (engineFieldFocused) {
+                            HiddenInput.Text = "hello";
+                            await Task.Delay(1200);
+                            lw_view_run_script(view, 21, "(function(){var e=document.activeElement; return JSON.stringify({tag:e&&e.tagName, value:e&&e.value, text:e&&e.textContent, active:!!e});})()");
+                            await Task.Delay(1000);
+                            lw_view_run_script(view, 22, "(function(){var e=document.activeElement; if(e&&e.blur) e.blur(); return 'blurred';})()");
+                            await Task.Delay(1200);
+                            bool kb2 = false; try { kb2 = InputPane.GetForCurrentView().Visible; } catch { }
+                            await WriteLog("KBTEST2 afterPageBlur kb=" + kb2 + " engineFieldFocused=" + engineFieldFocused + " hiddenState=" + HiddenInput.FocusState);
+                        }
+                    }
+                } catch (Exception ex) { await WriteLog("KBTEST2 error " + ex); }
             } catch (Exception ex) { Status.Text = "Initialisation error: " + ex; Status.Visibility = Visibility.Visible; await WriteLog("Initialisation error: " + ex); }
         }
 
