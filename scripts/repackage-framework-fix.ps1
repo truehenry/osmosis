@@ -1,5 +1,6 @@
 param([Parameter(Mandatory=$true)][string]$InputDirectory,
-      [Parameter(Mandatory=$true)][string]$OldVCLibs)
+      [Parameter(Mandatory=$true)][string]$OldVCLibs,
+      [Parameter(Mandatory=$true)][string]$ShimPath)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 Set-Location $repo
@@ -60,6 +61,11 @@ foreach ($name in @('OsmosisView.Runtime','OsmosisView.Test')) {
 }
 $rt = "$root/OsmosisView.Runtime"
 Native 'Check ANGLE imports against 2016 VC framework' $python @('scripts/check-vclibs.py',$OldVCLibs,$rt)
+# Windows 10 Mobile 1607 kernelbase.dll lacks SHGetFolderPathW; redirect that
+# single import slot to the in-package shim without touching engine code.
+Copy-Item $ShimPath "$rt/OsmosisShim.dll" -Force
+Native 'Patch webkit SHGetFolderPathW import' $python @('scripts/patch-webkit-imports.py',"$rt/webkit.dll","$rt/webkit.dll.patched") 180
+Move-Item "$rt/webkit.dll.patched" "$rt/webkit.dll" -Force
 [xml]$manifest = Get-Content "$rt/AppxManifest.xml" -Raw
 $ns = [System.Xml.XmlNamespaceManager]::new($manifest.NameTable)
 $ns.AddNamespace('f','http://schemas.microsoft.com/appx/manifest/foundation/windows10')

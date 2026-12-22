@@ -24,10 +24,14 @@ jobs:
           python scripts/extract-release.py "$env:RUNNER_TEMP/input"
           if ($LASTEXITCODE -ne 0) { throw 'Release extraction failed' }
           Invoke-WebRequest 'https://raw.githubusercontent.com/DarkAngelFR/Divers/master/Release%20Dependencies/ARM/Microsoft.VCLibs.ARM.14.00.appx' -OutFile "$env:RUNNER_TEMP/vclibs2016.appx"
+      - name: Build SHGetFolderPathW shim
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./scripts/build-shim.ps1 -OutputDirectory "$env:RUNNER_TEMP/shim"
       - name: Repackage, sign and verify
         shell: pwsh
         timeout-minutes: 10
-        run: ./scripts/repackage-framework-fix.ps1 -InputDirectory "$env:RUNNER_TEMP/input" -OldVCLibs "$env:RUNNER_TEMP/vclibs2016.appx"
+        run: ./scripts/repackage-framework-fix.ps1 -InputDirectory "$env:RUNNER_TEMP/input" -OldVCLibs "$env:RUNNER_TEMP/vclibs2016.appx" -ShimPath "$env:RUNNER_TEMP/shim/OsmosisShim.dll"
       - uses: actions/upload-artifact@v4
         with:
           name: OsmosisView-framework-fix-installation
