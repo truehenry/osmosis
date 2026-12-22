@@ -259,6 +259,7 @@ namespace OsmosisView.Test {
         }
 
         void HiddenInputTextChanged(object sender, TextChangedEventArgs e) {
+            pending.Enqueue("HiddenInputTextChanged updating=" + updatingInput + " engine=" + engineFieldFocused + " textLen=" + ((HiddenInput.Text ?? "").Length) + " uiLen=" + ((uiText ?? "").Length));
             if (updatingInput || !engineFieldFocused || view == IntPtr.Zero) return;
             string newText = HiddenInput.Text ?? "";
             string oldText = uiText ?? "";
@@ -969,7 +970,9 @@ namespace OsmosisView.Test {
                         bool kb1 = false; try { kb1 = InputPane.GetForCurrentView().Visible; } catch { }
                         await WriteLog("KBTEST2 afterPageFocus kb=" + kb1 + " engineFieldFocused=" + engineFieldFocused + " hiddenState=" + HiddenInput.FocusState);
                         if (engineFieldFocused) {
+                            string beforeText = HiddenInput.Text ?? "";
                             HiddenInput.Text = "hello";
+                            await WriteLog("KBTEST2 setText beforeLen=" + beforeText.Length + " after=[" + HiddenInput.Text + "] enabled=" + HiddenInput.IsEnabled + " updating=" + updatingInput + " engine=" + engineFieldFocused + " uiText=[" + uiText + "]");
                             await Task.Delay(1200);
                             lw_view_run_script(view, 21, "(function(){var e=document.activeElement; return JSON.stringify({tag:e&&e.tagName, value:e&&e.value, text:e&&e.textContent, active:!!e});})()");
                             await Task.Delay(1000);
