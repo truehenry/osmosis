@@ -85,6 +85,8 @@ namespace OsmosisView.Test {
         bool tapCandidate;
         float downX, downY, lastPanX, lastPanY;
         ulong downTimestamp;
+        ulong lastTapTimestamp;
+        float lastTapX, lastTapY;
         bool zoomActive;
         uint zoomId1, zoomId2;
         float pinchStartDistance;
@@ -231,7 +233,7 @@ namespace OsmosisView.Test {
       m.setAttribute('name', 'viewport');
       head.appendChild(m);
     }
-    var content = 'width=' + __CSSWIDTH__ + ', initial-scale=1, minimum-scale=1';
+    var content = 'width=' + __CSSWIDTH__;
     if (m.getAttribute('content') !== content) m.setAttribute('content', content);
     return 'viewport=' + content;
   } catch(e) { return 'err ' + e; }
@@ -456,8 +458,17 @@ namespace OsmosisView.Test {
                         primaryDown = false;
                         CancelLongPressTimer();
                         if (tapCandidate && !moved && !longPressFired) {
-                            lw_input_tap(view, x, y, ts);
-                            pending.Enqueue("input tap id=" + id + " at=" + x + "," + y);
+                            bool isDouble = lastTapTimestamp != 0 && ts >= lastTapTimestamp && (ts - lastTapTimestamp) < 400000 &&
+                                (x - lastTapX) * (x - lastTapX) + (y - lastTapY) * (y - lastTapY) < 1600f;
+                            if (isDouble) {
+                                lw_input_double_tap(view, x, y);
+                                lastTapTimestamp = 0;
+                                pending.Enqueue("input doubletap id=" + id + " at=" + x + "," + y);
+                            } else {
+                                lw_input_tap(view, x, y, ts);
+                                lastTapTimestamp = ts; lastTapX = x; lastTapY = y;
+                                pending.Enqueue("input tap id=" + id + " at=" + x + "," + y);
+                            }
                         } else {
                             pending.Enqueue("input up id=" + id + " at=" + x + "," + y + " moved=" + moved + " long=" + longPressFired);
                         }
@@ -498,11 +509,12 @@ namespace OsmosisView.Test {
 
         void AttachXamlInput() {
             try {
-                Surface.PointerPressed += XamlPointerPressed;
-                Surface.PointerMoved += XamlPointerMoved;
-                Surface.PointerReleased += XamlPointerReleased;
-                Surface.PointerCanceled += XamlPointerCanceled;
-                Surface.PointerCaptureLost += XamlPointerCanceled;
+                Root.ManipulationMode = ManipulationModes.None;
+                Root.PointerPressed += XamlPointerPressed;
+                Root.PointerMoved += XamlPointerMoved;
+                Root.PointerReleased += XamlPointerReleased;
+                Root.PointerCanceled += XamlPointerCanceled;
+                Root.PointerCaptureLost += XamlPointerCanceled;
                 pending.Enqueue("XAML pointer input attached");
             } catch (Exception ex) {
                 pending.Enqueue("XAML pointer attach error: " + ex);
@@ -515,13 +527,13 @@ namespace OsmosisView.Test {
         void CiiPointerCanceled(object sender, PointerEventArgs e) { InputPointerCanceled(sender, e.CurrentPoint); }
 
         void XamlPointerPressed(object sender, PointerRoutedEventArgs e) {
-            try { Surface.CapturePointer(e.Pointer); } catch { }
+            try { Root.CapturePointer(e.Pointer); } catch { }
             InputPointerPressed(sender, e.GetCurrentPoint(Surface));
         }
         void XamlPointerMoved(object sender, PointerRoutedEventArgs e) { InputPointerMoved(sender, e.GetCurrentPoint(Surface)); }
         void XamlPointerReleased(object sender, PointerRoutedEventArgs e) {
             InputPointerReleased(sender, e.GetCurrentPoint(Surface));
-            try { Surface.ReleasePointerCapture(e.Pointer); } catch { }
+            try { Root.ReleasePointerCapture(e.Pointer); } catch { }
         }
         void XamlPointerCanceled(object sender, PointerRoutedEventArgs e) { InputPointerCanceled(sender, e.GetCurrentPoint(Surface)); }
 
