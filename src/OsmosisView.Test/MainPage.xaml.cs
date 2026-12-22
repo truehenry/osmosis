@@ -263,12 +263,8 @@ namespace OsmosisView.Test {
             uiText = HiddenInput.Text ?? "";
         }
 
-        void HiddenInputTextChanged(object sender, TextChangedEventArgs e) {
-            pending.Enqueue("HiddenInputTextChanged updating=" + updatingInput + " engine=" + engineFieldFocused + " textLen=" + ((HiddenInput.Text ?? "").Length) + " uiLen=" + ((uiText ?? "").Length));
-            if (updatingInput || !engineFieldFocused || view == IntPtr.Zero) return;
-            string newText = HiddenInput.Text ?? "";
-            string oldText = uiText ?? "";
-            if (newText == oldText) return;
+        void ApplyUiTextChange(string newText, string oldText) {
+            if (view == IntPtr.Zero) return;
             int p = 0;
             while (p < oldText.Length && p < newText.Length && oldText[p] == newText[p]) p++;
             int s = 0;
@@ -282,6 +278,35 @@ namespace OsmosisView.Test {
                 lw_text_edit(view, seq, p, oldText.Length - s, inserted, selStart, selStart + selLen);
                 pending.Enqueue("text edit seq=" + seq + " replace=" + p + ".." + (oldText.Length - s) + " ins=" + inserted.Length + " len=" + newText.Length);
             } catch (Exception ex) { pending.Enqueue("text edit error " + ex.Message); }
+        }
+
+        void SyncHiddenInputFromUi() {
+            if (!engineFieldFocused || updatingInput || view == IntPtr.Zero) return;
+            string newText = HiddenInput.Text ?? "";
+            string oldText = uiText ?? "";
+            if (newText == oldText) return;
+            bool submitOnEnter = currentFieldKind != 8 || currentEnterAction != 0;
+            if (submitOnEnter && (newText.IndexOf('\n') >= 0 || newText.IndexOf('\r') >= 0)) {
+                string cleaned = newText.Replace("\r", "").Replace("\n", "");
+                if (cleaned != oldText) ApplyUiTextChange(cleaned, oldText);
+                updatingInput = true;
+                try {
+                    HiddenInput.Text = cleaned;
+                    HiddenInput.SelectionStart = cleaned.Length;
+                    HiddenInput.SelectionLength = 0;
+                } catch { }
+                finally { updatingInput = false; }
+                uiText = cleaned;
+                try { lw_text_enter(view); } catch (Exception ex) { pending.Enqueue("text enter error " + ex.Message); }
+                pending.Enqueue("text enter from input sync");
+                return;
+            }
+            ApplyUiTextChange(newText, oldText);
+        }
+
+        void HiddenInputTextChanged(object sender, TextChangedEventArgs e) {
+            pending.Enqueue("HiddenInputTextChanged updating=" + updatingInput + " engine=" + engineFieldFocused + " textLen=" + ((HiddenInput.Text ?? "").Length) + " uiLen=" + ((uiText ?? "").Length));
+            SyncHiddenInputFromUi();
         }
 
         void HiddenInputKeyDown(object sender, KeyRoutedEventArgs e) {
@@ -615,6 +640,7 @@ namespace OsmosisView.Test {
             while (uiActions.TryDequeue(out action)) {
                 try { action(); } catch (Exception ex) { pending.Enqueue("ui action error " + ex); }
             }
+            SyncHiddenInputFromUi();
             if (scrollIntoViewUntil != DateTime.MinValue && view != IntPtr.Zero) {
                 DateTime now = DateTime.UtcNow;
                 if (now >= scrollIntoViewUntil) {
@@ -900,7 +926,7 @@ namespace OsmosisView.Test {
 
         async void SurfaceLoaded(object sender, RoutedEventArgs e) {
             try {
-                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
                 timer.Tick += TimerTick;
                 timer.Start();
                 try {
