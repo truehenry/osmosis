@@ -29,11 +29,14 @@ jobs:
           Copy-Item $app[0].FullName "$root\dist\OsmosisView.Test.appx"
           $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=OsmosisView Development' -KeyUsage DigitalSignature -KeyExportPolicy NonExportable -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -CertStoreLocation 'Cert:\CurrentUser\My' -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3','2.5.29.19={text}')
           try {
+            Export-Certificate -Cert $cert -FilePath "$root\dist\OsmosisView.cer" | Out-Null
+            Import-Certificate -FilePath "$root\dist\OsmosisView.cer" -CertStoreLocation 'Cert:\CurrentUser\Root' | Out-Null
             & $sign sign /fd SHA256 /sha1 $cert.Thumbprint "$root\dist\OsmosisView.Test.appx"
             if ($LASTEXITCODE -ne 0) { throw 'sign failed' }
             & $sign verify /pa "$root\dist\OsmosisView.Test.appx"
             if ($LASTEXITCODE -ne 0) { throw 'verify failed' }
           } finally {
+            Remove-Item "Cert:\CurrentUser\Root\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
             Remove-Item "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey -ErrorAction SilentlyContinue
           }
       - uses: actions/upload-artifact@v4
