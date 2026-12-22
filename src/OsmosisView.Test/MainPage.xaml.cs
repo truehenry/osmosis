@@ -207,12 +207,7 @@ namespace OsmosisView.Test {
             if (kind == 0) {
                 engineFieldFocused = false;
                 suppressBlurNotify = true;
-                try {
-                    if (HiddenInput.FocusState != FocusState.Unfocused) {
-                        HiddenInput.IsEnabled = false;
-                        HiddenInput.IsEnabled = true;
-                    }
-                } catch { }
+                try { HiddenInput.IsEnabled = false; } catch { }
                 suppressBlurNotify = false;
                 pending.Enqueue("field blur: keyboard hidden");
                 return;
@@ -220,6 +215,7 @@ namespace OsmosisView.Test {
             engineFieldFocused = true;
             updatingInput = true;
             try {
+                HiddenInput.IsEnabled = true;
                 HiddenInput.MaxLength = maxLength > 0 ? maxLength : 0;
                 HiddenInput.InputScope = MakeInputScope(kind);
                 string value = text ?? "";
@@ -914,10 +910,7 @@ namespace OsmosisView.Test {
                         if (engineFieldFocused && view != IntPtr.Zero) {
                             engineFieldFocused = false;
                             suppressBlurNotify = true;
-                            try {
-                                HiddenInput.IsEnabled = false;
-                                HiddenInput.IsEnabled = true;
-                            } catch { }
+                            try { HiddenInput.IsEnabled = false; } catch { }
                             suppressBlurNotify = false;
                             try { lw_text_blur(view); } catch { }
                             pending.Enqueue("keyboard dismissed: lw_text_blur sent");
@@ -977,9 +970,13 @@ namespace OsmosisView.Test {
                         bool visible = false;
                         try { visible = InputPane.GetForCurrentView().Visible; } catch (Exception ex) { await WriteLog("KBTEST visible error " + ex.Message); }
                         await WriteLog("KBTEST inputPaneVisible=" + visible);
-                        try { HiddenInput.IsEnabled = false; HiddenInput.IsEnabled = true; } catch { }
+                        suppressBlurNotify = true;
+                        try { HiddenInput.IsEnabled = false; } catch { }
                         suppressBlurNotify = false;
-                        await WriteLog("KBTEST done state=" + HiddenInput.FocusState);
+                        await Task.Delay(900);
+                        bool visible2 = false;
+                        try { visible2 = InputPane.GetForCurrentView().Visible; } catch { }
+                        await WriteLog("KBTEST afterDisable state=" + HiddenInput.FocusState + " visible=" + visible2);
                     }
                 } catch (Exception ex) { await WriteLog("KBTEST error " + ex); }
             } catch (Exception ex) { Status.Text = "Initialisation error: " + ex; Status.Visibility = Visibility.Visible; await WriteLog("Initialisation error: " + ex); }
