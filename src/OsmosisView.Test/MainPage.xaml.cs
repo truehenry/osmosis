@@ -340,8 +340,8 @@ namespace OsmosisView.Test {
             }
         }
 
-        float ScaleCoordX(PointerPoint pt) { return (float)(pt.Position.X * displayScale); }
-        float ScaleCoordY(PointerPoint pt) { return (float)(pt.Position.Y * displayScale); }
+        float ScaleCoordX(PointerPoint pt) { return (float)pt.Position.X; }
+        float ScaleCoordY(PointerPoint pt) { return (float)pt.Position.Y; }
 
         void InputPointerPressed(object sender, PointerPoint pt) {
             if (view == IntPtr.Zero) return;
@@ -586,12 +586,12 @@ namespace OsmosisView.Test {
                 int code = lw_init(ref config);
                 await WriteLog("lw_init returned " + code);
                 if (code != 0) throw new Exception("lw_init returned " + code);
-                int w = Math.Max(1, (int)Math.Round(Surface.ActualWidth * scale));
-                int h = Math.Max(1, (int)Math.Round(Surface.ActualHeight * scale));
+                int w = Math.Max(1, (int)Math.Round(Surface.ActualWidth));
+                int h = Math.Max(1, (int)Math.Round(Surface.ActualHeight));
                 IntPtr panel = Marshal.GetIUnknownForObject(Surface);
                 try {
-                    await WriteLog("calling lw_view_create size=" + w + "x" + h + " deviceScale=1 logicalScale=" + scale + " bounds=" + Window.Current.Bounds.Width + "x" + Window.Current.Bounds.Height);
-                    view = lw_view_create(panel, w, h, 1.0f);
+                    await WriteLog("calling lw_view_create size=" + w + "x" + h + " deviceScale=" + scale + " bounds=" + Window.Current.Bounds.Width + "x" + Window.Current.Bounds.Height);
+                    view = lw_view_create(panel, w, h, scale);
                 } finally { Marshal.Release(panel); }
                 await WriteLog("lw_view_create returned 0x" + view.ToInt64().ToString("X"));
                 if (view == IntPtr.Zero) throw new Exception("lw_view_create returned null");
@@ -604,10 +604,10 @@ namespace OsmosisView.Test {
 
         async void SurfaceSizeChanged(object sender, SizeChangedEventArgs e) {
             float scale = displayScale;
-            int w = Math.Max(1, (int)Math.Round(e.NewSize.Width * scale));
-            int h = Math.Max(1, (int)Math.Round(e.NewSize.Height * scale));
+            int w = Math.Max(1, (int)Math.Round(e.NewSize.Width));
+            int h = Math.Max(1, (int)Math.Round(e.NewSize.Height));
             if (view != IntPtr.Zero) lw_view_resize(view, w, h);
-            await WriteLog("surface resized dip=" + e.NewSize.Width + "x" + e.NewSize.Height + " physical=" + w + "x" + h + " view=" + (view != IntPtr.Zero));
+            await WriteLog("surface resized dip=" + e.NewSize.Width + "x" + e.NewSize.Height + " physical=" + (w * scale) + "x" + (h * scale) + " view=" + (view != IntPtr.Zero));
         }
     }
 }
