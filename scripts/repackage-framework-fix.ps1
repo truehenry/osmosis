@@ -67,9 +67,9 @@ Copy-Item $ShimPath "$rt/OsmosisShim.dll" -Force
 Native 'Patch webkit SHGetFolderPathW import' $python @('scripts/patch-webkit-imports.py',"$rt/webkit.dll","$rt/webkit.dll.patched") 180
 Move-Item "$rt/webkit.dll.patched" "$rt/webkit.dll" -Force
 [xml]$manifest = Get-Content "$rt/AppxManifest.xml" -Raw
-$manifest.Package.Identity.Version = '0.1.0.1'
 $ns = [System.Xml.XmlNamespaceManager]::new($manifest.NameTable)
 $ns.AddNamespace('f','http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+$manifest.SelectSingleNode('/f:Package/f:Identity',$ns).SetAttribute('Version','0.1.0.1')
 $dependency = $manifest.SelectSingleNode('/f:Package/f:Dependencies/f:PackageDependency[@Name="Microsoft.VCLibs.140.00"]',$ns)
 if (!$dependency) { throw 'VC++ dependency is missing' }
 [void]$dependency.ParentNode.RemoveChild($dependency)
