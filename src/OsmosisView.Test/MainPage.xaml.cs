@@ -465,7 +465,6 @@ namespace OsmosisView.Test {
                 input.PointerPressed += InputPointerPressed;
                 input.PointerMoved += InputPointerMoved;
                 input.PointerReleased += InputPointerReleased;
-                input.PointerCanceled += InputPointerCanceled;
                 input.PointerCaptureLost += InputPointerCanceled;
                 pending.Enqueue("CoreIndependentInputSource attached");
             } catch (Exception ex) {
