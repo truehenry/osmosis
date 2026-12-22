@@ -104,7 +104,7 @@ namespace OsmosisView.Test {
                 await WriteLog("lw_view_create returned 0x" + view.ToInt64().ToString("X"));
                 if (view == IntPtr.Zero) throw new Exception("lw_view_create returned null");
                 lw_view_set_visible(view, 1);
-                lw_view_load_url(view, "data:text/html,%3Chtml%3E%3Cbody%3E%3Ch1%3EOsmosisView%3C%2Fh1%3E%3Cp%20id%3D%27result%27%3EJavaScript%20pending%3C%2Fp%3E%3Cscript%3Edocument.getElementById(%27result%27).textContent%3D%27JavaScript%20works%27%3B%3C%2Fscript%3E%3C%2Fbody%3E%3C%2Fhtml%3E");
+                lw_view_load_url(view, "http://192.168.1.100:8765/test.html");
                 Status.Text = "Engine initialised; test page requested.";
                 await WriteLog("Engine initialised; test page requested.");
             } catch (Exception ex) { Status.Text = "Initialisation error: " + ex; await WriteLog("Initialisation error: " + ex); }
