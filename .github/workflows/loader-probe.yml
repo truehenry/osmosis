@@ -2,7 +2,7 @@ name: Build loader probe
 on:
   push:
     branches: [source-build]
-    paths: [.github/workflows/loader-probe.yml]
+    paths: [.github/workflows/loader-probe.yml, src/LoaderProbe/**]
 permissions:
   contents: read
 jobs:

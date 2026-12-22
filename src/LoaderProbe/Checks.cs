@@ -41,6 +41,10 @@ namespace LoaderProbe {
             new object[] { "webkit.dll", new string[] { "lw_init", "lw_view_create", "lw_view_load_url", "lw_view_resize" } },
             new object[] { "ws2_32.dll", new string[] { "WSACleanup", "WSACloseEvent", "WSACreateEvent", "WSAEnumNetworkEvents", "WSAEventSelect", "WSAGetLastError", "WSAIoctl", "WSAPoll", "WSAResetEvent", "WSASetEvent", "WSASetLastError", "WSAStartup", "WSAWaitForMultipleEvents", "__WSAFDIsSet", "accept", "bind", "closesocket", "connect", "freeaddrinfo", "getaddrinfo", "getpeername", "getsockname", "getsockopt", "htonl", "htons", "inet_pton", "ioctlsocket", "listen", "ntohl", "ntohs", "recv", "select", "send", "setsockopt", "shutdown", "socket" } },
             new object[] { "xaudio2_8.dll", new string[] { "XAudio2Create" } },
+            new object[] { "shell32.dll", new string[] { "SHGetFolderPathW", "SHGetFolderPathA", "SHGetFolderPathEx" } },
+            new object[] { "shlwapi.dll", new string[] { "SHGetFolderPathW" } },
+            new object[] { "shfolder.dll", new string[] { "SHGetFolderPathW" } },
+            new object[] { "kernelbase.dll", new string[] { "SHGetFolderPathW", "SHGetKnownFolderPath" } },
         };
     }
 }
